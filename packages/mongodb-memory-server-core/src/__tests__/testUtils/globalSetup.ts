@@ -8,7 +8,7 @@ export = async function globalSetup(): Promise<void> {
   const versions = [
     defaultVersion,
     '4.2.25',
-    '4.4.30',
+    '4.4.31',
     '5.0.31',
     '6.0.25',
     '7.0.24',
