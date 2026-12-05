@@ -6,9 +6,8 @@
 [![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](http://commitizen.github.io/cz-cli/)
 [![TypeScript compatible](https://img.shields.io/badge/typescript-compatible-brightgreen.svg)](https://www.typescriptlang.org)
 [![codecov.io](https://codecov.io/github/typegoose/mongodb-memory-server/coverage.svg?branch=master)](https://codecov.io/github/typegoose/mongodb-memory-server?branch=master)
-[![Backers on Open Collective](https://opencollective.com/mongodb-memory-server/backers/badge.svg)](#backers)
-[![Sponsors on Open Collective](https://opencollective.com/mongodb-memory-server/sponsors/badge.svg)](#sponsors)
-[![mongodb-memory-server-global-4.2](https://snyk.io/advisor/npm-package/mongodb-memory-server-global-4.2/badge.svg)](https://snyk.io/advisor/npm-package/mongodb-memory-server-global-4.2)
+[![Backers on Open Collective](https://opencollective.com/mongodb-memory-server/backers/badge.svg)](https://github.com/typegoose/mongodb-memory-server#backers)
+[![Sponsors on Open Collective](https://opencollective.com/mongodb-memory-server/sponsors/badge.svg)](https://github.com/typegoose/mongodb-memory-server#sponsors)
 
 Main default package which downloads `v4.2` mongod binary to `%HOME/.cache/mongodb-binaries` directory on package install.
 
