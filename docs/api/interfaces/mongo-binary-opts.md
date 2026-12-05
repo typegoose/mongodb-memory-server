@@ -13,7 +13,7 @@ Inherits most values from [`BaseDryMongoBinaryOptions`](#values-for-basedrymongo
 
 Typings: `checkMD5?: boolean`
 
-Set wheter to perform a MD5 check on the downloaded archive.
+Set whether to perform a MD5 check on the downloaded archive.
 
 ## Values for `BaseDryMongoBinaryOptions`
 

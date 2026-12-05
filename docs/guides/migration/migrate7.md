@@ -152,7 +152,7 @@ This mostly impacts Debian based distros and Ubuntu based distros
 
 ### ArchLinux got somewhat supported
 
-Some reports said that the ubuntu binaries work on arch, so there is now an automatic fallback to ubuntu binaries (MongoDB still dosnt have binaries for arch)
+Some reports said that the ubuntu binaries work on arch, so there is now an automatic fallback to ubuntu binaries (MongoDB still doesn't have binaries for arch)
 
 ### Runtime downloads can now be disabled or explicitly enabled
 

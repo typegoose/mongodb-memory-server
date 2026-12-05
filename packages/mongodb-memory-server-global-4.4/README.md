@@ -12,4 +12,4 @@
 
 Main default package which downloads `v4.4` mongod binary to `%HOME/.cache/mongodb-binaries` directory on package install.
 
-[Full README with avaliable options and examples](https://github.com/typegoose/mongodb-memory-server)
+[Full README with available options and examples](https://github.com/typegoose/mongodb-memory-server)

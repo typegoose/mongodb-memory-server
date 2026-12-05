@@ -58,7 +58,7 @@ Default version is `2204`<br/>
 Architectures Supported: `x86_64`, `arm64`(`aarch64`)
 
 :::note
-Lower Versions than `2004` may be used if mongodb dosnt provide binaries for an lower version of mongodb for an higher version of ubuntu
+Lower Versions than `2004` may be used if mongodb doesn't provide binaries for an lower version of mongodb for an higher version of ubuntu
 :::
 :::note
 Since Mongodb `6.0.4` there are binaries for `2204`, any version before is mapped to `2004` (or earlier) and will require `libssl1.1` to be installed.  
@@ -163,7 +163,7 @@ There are no official mongodb builds for Arch Distributions, but the `ubuntu` bi
 Currently Mapping to: `ubuntu2204`
 
 :::note
-Because Arch* dosnt base on ubuntu, there is no specific ubuntu version associated with an arch version, so it defaults to highest supported `ubuntu` version
+Because Arch* doesn't base on ubuntu, there is no specific ubuntu version associated with an arch version, so it defaults to highest supported `ubuntu` version
 :::
 :::note
 MongoDB Binary versions before `6.0.4` require OpenSSL 1.1 installed, on arch can be installed via `core/openssl-1.1`.
@@ -177,14 +177,14 @@ There are no official mongodb builds for Gentoo Distributions, but the `debian` 
 Currently Mapping to: `debain11`
 
 :::note
-Because Gentoo dosnt base on debian, there is no specific debian version associated with an gentoo version, so it defaults to highest supported `debian` version
+Because Gentoo doesn't base on debian, there is no specific debian version associated with an gentoo version, so it defaults to highest supported `debian` version
 :::
 
 ### Alpine
 
 <span class="badge badge--danger">Unsupported</span>
 
-There are no official mongodb builds alpine, though there are some unoffical build of mongodb build for it which can be used
+There are no official mongodb builds alpine, though there are some unofficial build of mongodb build for it which can be used
 
 ### NixOS
 

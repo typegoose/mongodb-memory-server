@@ -123,7 +123,7 @@ Logs in into the currently running instance and restarts it with auth enabled
 
 :::info
 The Instance will not be restarted if the storage engine is `ephemeralForTest` because data will not persist across restarts<br/>
-It is still usefull if an user is always required in connection logic and mongodb throws an error that an user does not exists / cannot login
+It is still useful if an user is always required in connection logic and mongodb throws an error that an user does not exists / cannot login
 :::
 
 ## Values

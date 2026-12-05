@@ -21,7 +21,7 @@ Also see [`MongoMemoryInstanceOpts.auth`](./mongo-memory-instance-opts.md#auth).
 Typings: `args?: string[]`  
 Default: `[]`
 
-Set custom arguments to passs to the `mongod` binary.
+Set custom arguments to pass to the `mongod` binary.
 
 Also see [`MongoMemoryInstanceOpts.args`](./mongo-memory-instance-opts.md#args).
 

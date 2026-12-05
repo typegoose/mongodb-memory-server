@@ -32,9 +32,9 @@ MONGOMS_DEBUG=1 npm run test
 
 Starting with NPM 7, scripts (like `postinstall`) will run in parallel and will not output any logging, but sometimes in `mongodb-memory-server` it is required to provide the Debug Log from a `postinstall` script.
 
-Logging can be temporarly enabled with:
+Logging can be temporarily enabled with:
 
 ```sh
-# Change scripts to be executed on the NPM main proccess instead of workers AND log script output
+# Change scripts to be executed on the NPM main process instead of workers AND log script output
 MONGOMS_DEBUG=1 npm install --foreground-scripts
 ```

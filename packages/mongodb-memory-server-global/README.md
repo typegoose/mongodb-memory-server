@@ -12,4 +12,4 @@
 
 Main default package which downloads latest mongod binary to `%HOME%/.cache/mongodb-binaries` / `~/.cache/mongodb-binaries` directory on package install.
 
-[Full README with avaliable options and examples](https://github.com/typegoose/mongodb-memory-server)
+[Full README with available options and examples](https://github.com/typegoose/mongodb-memory-server)
