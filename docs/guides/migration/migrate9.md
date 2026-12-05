@@ -25,7 +25,7 @@ The default binary version has been upgraded from `5.0.x` to `6.0.x`. For more s
 
 ### Removed platform translations
 
-Some platform translations have been removed, because they are either not needed anymore or werent properly supported in the first place:
+Some platform translations have been removed, because they are either not needed anymore or weren't properly supported in the first place:
 
 - `sunos` -> `linux`
 - `elementary OS` -> `linux`
@@ -112,7 +112,7 @@ This *should* help with non-closed instances not exiting the nodejs process.
 
 Previously MMS used `get-port`, but it caused some big memory-leakage across big projects, so it has been replaced with one that uses less maps.
 
-It also has been replaced because newer versions were ESM only, but we couldnt switch to ESM yet (and using ESM in CommonJS is not a great experience)
+It also has been replaced because newer versions were ESM only, but we couldn't switch to ESM yet (and using ESM in CommonJS is not a great experience)
 
 ## Mongodb version 7.0.0 is now supported
 

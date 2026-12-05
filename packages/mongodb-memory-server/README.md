@@ -11,4 +11,4 @@
 
 Main default package which downloads mongod binary to `./node_modules/.cache` directory on package install.
 
-[Full README with avaliable options and examples](https://github.com/typegoose/mongodb-memory-server)
+[Full README with available options and examples](https://github.com/typegoose/mongodb-memory-server)

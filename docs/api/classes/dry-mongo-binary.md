@@ -27,7 +27,7 @@ Generate a full `DryMongoBinaryOptions` from partial input.
 
 Typings: `static parseArchiveNameRegex(input: string, opts: Required<DryMongoBinaryOptions>): Required<DryMongoBinaryOptions>`
 
-Parse a archive name into useable options.
+Parse a archive name into usable options.
 
 ### getBinaryName
 

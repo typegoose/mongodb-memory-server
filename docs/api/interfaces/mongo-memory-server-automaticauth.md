@@ -50,4 +50,4 @@ Default: `0123456789`
 Set custom content for the keyfile.  
 This field only has a effect in a [`MongoMemoryReplSet`](../classes/mongo-memory-replset.md).  
 
-A Keyfile is required in ReplSet's since ~5.0 for other replset instances to connect to eachother without having to use a password, and keyfiles only work for authenticating other instances, not clients, for more see [MongoDB Keyfile Documentation](https://www.mongodb.com/docs/manual/tutorial/enforce-keyfile-access-control-in-existing-replica-set/).
+A Keyfile is required in ReplSet's since ~5.0 for other replset instances to connect to each other without having to use a password, and keyfiles only work for authenticating other instances, not clients, for more see [MongoDB Keyfile Documentation](https://www.mongodb.com/docs/manual/tutorial/enforce-keyfile-access-control-in-existing-replica-set/).

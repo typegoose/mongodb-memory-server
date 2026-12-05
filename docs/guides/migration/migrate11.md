@@ -20,7 +20,7 @@ With 10.0.0 the minimal nodejs required is `20.19.0`.
 Mongodb version before `4.2.0` have been dropped (`3.6` & `4.0`) as they are now unsupported by the latest mongodb drivers
 and are EOL for a couple of years.
 
-This also means `mongodb-memory-server-global-4.0` has been dropped and wont receive a update to 11.0.0.
+This also means `mongodb-memory-server-global-4.0` has been dropped and won't receive a update to 11.0.0.
 
 Distribution support has been adjusted to only contain 4.2.0 and higher as well, this means the following are now the minimal versions:
 
