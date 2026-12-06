@@ -33,12 +33,13 @@ needs to be overridden, use [`MONGOMS_DISTRO`](../api/config-options.md#distro).
 cases, include the archive name or URL when choosing a cache key.
 
 Using [`MONGOMS_SYSTEM_BINARY`](../api/config-options.md#system_binary) avoids
-downloading a MongoDB binary altogether.
+downloading a MongoDB binary altogether, but requires an existing binary.
 
 ## Cache binaries in GitHub Actions
 
-The first test run on a clean CI runner downloads and extracts MongoDB. Cache
-the download directory to avoid repeating that work on every run. Set
+Installing `mongodb-memory-server` or running it for the first time on a clean
+CI runner downloads and extracts the MongoDB binary. Cache the download
+directory to avoid repeating that work on every run. Set
 [`MONGOMS_DOWNLOAD_DIR`](../api/config-options.md#download_dir) explicitly so
 the cache path and the directory used by `mongodb-memory-server` stay in sync:
 
@@ -56,7 +57,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.MONGOMS_DOWNLOAD_DIR }}
-          key: mongodb-${{ runner.os }}-${{ runner.arch }}-${{ env.MONGOMS_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: mongodb-${{ runner.os }}-${{ runner.arch }}-${{ env.MONGOMS_VERSION }}-${{ hashFiles('package-lock.json', 'package.json', '**/globalSetup.*') }}
           restore-keys: |
             mongodb-${{ runner.os }}-${{ runner.arch }}-${{ env.MONGOMS_VERSION }}-
 
@@ -70,13 +71,33 @@ jobs:
 ```
 
 Adjust the setup-node and install commands for the project's package manager
-and lockfile. The cache key should distinguish at least the operating system,
-architecture, MongoDB version, and `mongodb-memory-server` dependency version.
-When a test matrix uses different `MONGOMS_DISTRO`, `MONGOMS_ARCHIVE_NAME`, or
-`MONGOMS_DOWNLOAD_URL` values, include those values in the key as well. Do not
-share one binary cache between incompatible platforms or Linux distributions.
+and lockfile.
+
+### Cache keys
+
+The cache key should distinguish at least the operating system, architecture,
+and `mongodb-memory-server` dependency version, usually through the lockfile
+hash. Include the MongoDB version only when it is explicitly set, for example
+with `MONGOMS_VERSION`; otherwise the dependency version determines the default.
+
+Include every file that can set the MongoDB version in `hashFiles()`, such as
+`package.json` or a test `globalSetup` script. The example above includes
+`package.json` and `**/globalSetup.*`; replace or extend these patterns for the
+project. If the version is set through workflow environment variables or matrix
+values instead, include those values in the key. When a test matrix uses
+different `MONGOMS_DISTRO`, `MONGOMS_ARCHIVE_NAME`, or `MONGOMS_DOWNLOAD_URL`
+values, include those values in the key as well. Do not share one binary cache
+between incompatible platforms or Linux distributions.
 
 A restore-key prefix can reuse an older cache for the same MongoDB version, but
 the final cache is saved under the full key. Change the MongoDB version, archive
-configuration, or dependency lockfile when a fresh binary layout is needed.
-Downloaded binaries are not deleted automatically.
+configuration, version-setting files, or dependency lockfile when a fresh binary
+layout is needed. Downloaded binaries are not deleted automatically.
+
+## Real-world examples
+
+- [`mongodb-memory-server`'s own CI workflow](https://github.com/typegoose/mongodb-memory-server/blob/89bc9950fc5a4f3d021b0db3e02221735fe07a51/.github/workflows/tests.yml#L66)
+  keys its cache by distribution and hashes `**/globalSetup.ts`, where its test
+  setup selects the MongoDB version.
+- [Mongoose's CI workflow](https://github.com/Automattic/mongoose/blob/17cf1f2025d1378626eeaa5c5f0f660b50db3903/.github/workflows/test.yml#L72)
+  keys its cache by operating system and the explicit MongoDB matrix version.
