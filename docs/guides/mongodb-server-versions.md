@@ -6,6 +6,8 @@ title: 'Mongodb Server Versions'
 
 This Guide will show what MongoDB Server versions are / were the default for versions of `mongodb-memory-server-core` and the guidelines of when a version gets changed.
 
+See [MongoDB Binary Downloads](./binary-downloads.md) for instructions on selecting a specific release and caching downloads in CI.
+
 *<sub>Some expressions will use [npm's semver convention](https://www.npmjs.com/package/semver).</sub>*
 
 ## When a Version gets upgraded
