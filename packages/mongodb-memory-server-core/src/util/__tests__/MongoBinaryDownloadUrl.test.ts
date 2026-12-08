@@ -90,19 +90,28 @@ describe('MongoBinaryDownloadUrl', () => {
           { dist: '24.04', mongo: '8.0.1', expected: 'x86_64-ubuntu2404-8.0.1', arch: 'x64' },
           { dist: '20.04', mongo: '8.2.1', expected: 'x86_64-ubuntu2004-8.2.1', arch: 'x64' },
           { dist: '24.04', mongo: '8.2.1', expected: 'x86_64-ubuntu2404-8.2.1', arch: 'x64' },
+          { dist: '26.04', mongo: '8.2.1', expected: 'x86_64-ubuntu2404-8.2.1', arch: 'x64' },
+          { dist: '24.04', mongo: '9.0.2', expected: 'x86_64-ubuntu2404-9.0.2', arch: 'x64' },
+          { dist: '26.04', mongo: '9.0.2', expected: 'x86_64-ubuntu2404-9.0.2', arch: 'x64' },
+          { dist: '26.04', mongo: '9.0.4', expected: 'x86_64-ubuntu2604-9.0.4', arch: 'x64' },
           {
             dist: '20.04',
             mongo: 'v5.0-latest',
             expected: 'x86_64-ubuntu2004-v5.0-latest',
             arch: 'x64',
-          }, // --- arm64 Tests ---
-          { dist: '20.04', mongo: '4.2.14', expected: 'aarch64-ubuntu1804-4.2.14', arch: 'arm64' },
+          },
+
+          // --- arm64 Tests ---
           { dist: '18.04', mongo: '4.4.6', expected: 'aarch64-ubuntu1804-4.4.6', arch: 'arm64' },
           { dist: '20.04', mongo: '4.4.6', expected: 'aarch64-ubuntu2004-4.4.6', arch: 'arm64' },
           { dist: '20.04', mongo: '5.0.0', expected: 'aarch64-ubuntu2004-5.0.0', arch: 'arm64' },
           { dist: '22.04', mongo: '5.0.0', expected: 'aarch64-ubuntu2004-5.0.0', arch: 'arm64' },
           { dist: '24.04', mongo: '7.0.14', expected: 'aarch64-ubuntu2204-7.0.14', arch: 'arm64' },
           { dist: '24.04', mongo: '8.0.0', expected: 'aarch64-ubuntu2404-8.0.0', arch: 'arm64' },
+          { dist: '26.04', mongo: '8.0.0', expected: 'aarch64-ubuntu2404-8.0.0', arch: 'arm64' },
+          { dist: '24.04', mongo: '9.0.2', expected: 'aarch64-ubuntu2404-9.0.2', arch: 'arm64' },
+          { dist: '26.04', mongo: '9.0.2', expected: 'aarch64-ubuntu2404-9.0.2', arch: 'arm64' },
+          { dist: '26.04', mongo: '9.0.4', expected: 'aarch64-ubuntu2604-9.0.4', arch: 'arm64' },
         ])(
           'Release: $dist ($arch) at MongoDB $mongo, Expecting $expected',
           async ({ arch, dist, mongo, expected }) => {
@@ -148,7 +157,6 @@ describe('MongoBinaryDownloadUrl', () => {
       describe('for debian', () => {
         it.each<TestCase>([
           // Debian 10 Tests
-          { dist: '10', mongo: '4.2.1', expected: 'x86_64-debian10-4.2.1', arch: 'x64' },
           {
             dist: '10',
             mongo: 'v5.0-latest',
@@ -157,7 +165,6 @@ describe('MongoBinaryDownloadUrl', () => {
           },
 
           // Debian 11 Tests
-          { dist: '11', mongo: '4.2.1', expected: 'x86_64-debian10-4.2.1', arch: 'x64' }, // Uses debian 10 binaries
           { dist: '11', mongo: '5.0.7', expected: 'x86_64-debian10-5.0.7', arch: 'x64' }, // Uses debian 10 binaries
           { dist: '11', mongo: '5.0.8', expected: 'x86_64-debian11-5.0.8', arch: 'x64' },
           {
@@ -176,17 +183,15 @@ describe('MongoBinaryDownloadUrl', () => {
             expected: 'x86_64-debian12-v7.0-latest',
             arch: 'x64',
           },
+          { dist: '12', mongo: '8.3.0', expected: 'x86_64-debian12-8.3.0', arch: 'x64' },
+          { dist: '12', mongo: '9.0.2', expected: 'x86_64-debian12-9.0.2', arch: 'x64' },
+
+          // Debian 13 Tests
+          { dist: '13', mongo: '8.3.0', expected: 'x86_64-debian12-8.3.0', arch: 'x64' },
+          { dist: '13', mongo: '9.0.2', expected: 'x86_64-debian13-9.0.2', arch: 'x64' },
 
           // Debian Testing / Unstable (does not have a dist release set)
-          { dist: '', mongo: '7.0.3', expected: 'x86_64-debian12-7.0.3', arch: 'x64' }, // Testing/unstable (release: '')
-
-          // General Success Case
-          {
-            dist: '10',
-            mongo: 'v4.2-latest',
-            expected: 'x86_64-debian10-v4.2-latest',
-            arch: 'x64',
-          },
+          { dist: '', mongo: '8.3.0', expected: 'x86_64-debian12-8.3.0', arch: 'x64' }, // Testing/unstable (release: '')
         ])(
           'Release: $dist ($arch) at MongoDB $mongo, Expecting $expected',
           async ({ arch, dist, mongo, expected }) => {
@@ -228,28 +233,6 @@ describe('MongoBinaryDownloadUrl', () => {
           }
         });
 
-        it('should throw a Error when requesting a version below 4.2.1 for debian 10+ [#554] [KnownVersionIncompatibilityError]', async () => {
-          const du = new MongoBinaryDownloadUrl({
-            platform: 'linux',
-            arch: 'x64',
-            version: '4.0.25',
-            os: {
-              os: 'linux',
-              dist: 'debian',
-              release: '10',
-            },
-          });
-
-          try {
-            await du.getDownloadUrl();
-            fail('Expected to throw a KnownVersionIncompatibilityError');
-          } catch (err) {
-            assertIsError(err);
-            expect(err).toBeInstanceOf(KnownVersionIncompatibilityError);
-            expect(err.message).toMatchSnapshot();
-          }
-        });
-
         it('should not throw a error for v4.2-latest for debian 10+', async () => {
           const du = new MongoBinaryDownloadUrl({
             platform: 'linux',
@@ -264,28 +247,6 @@ describe('MongoBinaryDownloadUrl', () => {
           expect(await du.getDownloadUrl()).toBe(
             'https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian10-v4.2-latest.tgz'
           );
-        });
-
-        it('should throw a Error when requesting a version below 4.2.1 for debian 11+ [#554] [KnownVersionIncompatibilityError]', async () => {
-          const du = new MongoBinaryDownloadUrl({
-            platform: 'linux',
-            arch: 'x64',
-            version: '4.0.25',
-            os: {
-              os: 'linux',
-              dist: 'debian',
-              release: '11',
-            },
-          });
-
-          try {
-            await du.getDownloadUrl();
-            fail('Expected to throw a KnownVersionIncompatibilityError');
-          } catch (err) {
-            assertIsError(err);
-            expect(err).toBeInstanceOf(KnownVersionIncompatibilityError);
-            expect(err.message).toMatchSnapshot();
-          }
         });
 
         it('should throw an error when requesting a version below 7.0.3 for debian 12+ [#797] [KnownVersionIncompatibilityError]', async () => {
@@ -372,7 +333,7 @@ describe('MongoBinaryDownloadUrl', () => {
           { os: archOs, mongo: '6.0.4', expected: 'x86_64-ubuntu2204-6.0.4', arch: 'x64' },
           { os: manjaroOs, mongo: '4.4.2', expected: 'x86_64-ubuntu2004-4.4.2', arch: 'x64' },
           { os: archstrikeOs, mongo: '4.4.2', expected: 'x86_64-ubuntu2004-4.4.2', arch: 'x64' },
-          { os: cachyosOs, mongo: '8.0.7', expected: 'x86_64-ubuntu2204-8.0.7', arch: 'x64' },
+          { os: cachyosOs, mongo: '8.0.7', expected: 'x86_64-ubuntu2404-8.0.7', arch: 'x64' },
         ];
 
         it.each<ArchCase>(testCases)(
@@ -399,8 +360,8 @@ describe('MongoBinaryDownloadUrl', () => {
 
       describe('for gentoo', () => {
         it.each<TestCase>([
-          { dist: '', mongo: '5.0.8', expected: 'x86_64-debian11-5.0.8', arch: 'x64' },
-          { dist: '', mongo: '4.4.0', expected: 'x86_64-debian10-4.4.0', arch: 'x64' },
+          { dist: '', mongo: '7.0.8', expected: 'x86_64-debian12-7.0.8', arch: 'x64' },
+          { dist: '', mongo: '8.2.0', expected: 'x86_64-debian12-8.2.0', arch: 'x64' },
         ])(
           'Release: $dist ($arch) at MongoDB $mongo, Expecting $expected',
           async ({ arch, dist, mongo, expected }) => {
@@ -612,6 +573,7 @@ describe('MongoBinaryDownloadUrl', () => {
           { dist: '8.2', mongo: '7.0.13', expected: 'x86_64-rhel8-7.0.13', arch: 'x64' },
           { dist: '8.2', mongo: '8.0.0', expected: 'x86_64-rhel8-8.0.0', arch: 'x64' },
           { dist: '8.2', mongo: '8.2.0', expected: 'x86_64-rhel8-8.2.0', arch: 'x64' },
+          { dist: '8.2', mongo: '9.0.2', expected: 'x86_64-rhel8-9.0.2', arch: 'x64' },
           { dist: '8', mongo: 'v5.0-latest', expected: 'x86_64-rhel80-v5.0-latest', arch: 'x64' },
 
           { dist: '8.2', mongo: '5.0.29', expected: 'aarch64-rhel8-5.0.29', arch: 'arm64' },
@@ -619,6 +581,7 @@ describe('MongoBinaryDownloadUrl', () => {
           { dist: '8.2', mongo: '7.0.13', expected: 'aarch64-rhel8-7.0.13', arch: 'arm64' },
           { dist: '8.2', mongo: '8.0.0', expected: 'aarch64-rhel8-8.0.0', arch: 'arm64' },
           { dist: '8.2', mongo: '8.2.0', expected: 'aarch64-rhel8-8.2.0', arch: 'arm64' },
+          { dist: '8.2', mongo: '9.0.2', expected: 'aarch64-rhel8-9.0.2', arch: 'arm64' },
           {
             dist: '8.2',
             mongo: 'v4.4-latest',
@@ -629,15 +592,29 @@ describe('MongoBinaryDownloadUrl', () => {
           // RHEL 9
           { dist: '9', mongo: '6.0.4', expected: 'x86_64-rhel90-6.0.4', arch: 'x64' },
           { dist: '9', mongo: '7.0.0', expected: 'x86_64-rhel90-7.0.0', arch: 'x64' },
+          { dist: '9', mongo: '8.3.0', expected: 'x86_64-rhel90-8.3.0', arch: 'x64' },
+          { dist: '9', mongo: '9.0.2', expected: 'x86_64-rhel90-9.0.2', arch: 'x64' },
           { dist: '9', mongo: '6.0.7', expected: 'aarch64-rhel90-6.0.7', arch: 'arm64' },
           { dist: '9', mongo: '7.0.0', expected: 'aarch64-rhel90-7.0.0', arch: 'arm64' },
+          { dist: '9', mongo: '8.3.0', expected: 'aarch64-rhel90-8.3.0', arch: 'arm64' },
+          { dist: '9', mongo: '9.0.2', expected: 'aarch64-rhel90-9.0.2', arch: 'arm64' },
 
           // RHEL 9.3
           { dist: '9.3', mongo: '7.0.14', expected: 'x86_64-rhel90-7.0.14', arch: 'x64' },
           { dist: '9.3', mongo: '8.0.0', expected: 'x86_64-rhel93-8.0.0', arch: 'x64' },
           { dist: '9.3', mongo: '8.2.0', expected: 'x86_64-rhel93-8.2.0', arch: 'x64' },
+          { dist: '9.3', mongo: '9.0.2', expected: 'x86_64-rhel93-9.0.2', arch: 'x64' },
           { dist: '9.3', mongo: '8.0.0', expected: 'aarch64-rhel93-8.0.0', arch: 'arm64' },
           { dist: '9.3', mongo: '8.2.0', expected: 'aarch64-rhel93-8.2.0', arch: 'arm64' },
+          { dist: '9.3', mongo: '9.0.2', expected: 'aarch64-rhel93-9.0.2', arch: 'arm64' },
+
+          // RHEL 10
+          { dist: '10', mongo: '7.0.4', expected: 'x86_64-rhel10-7.0.4', arch: 'x64' },
+          { dist: '10', mongo: '8.3.0', expected: 'x86_64-rhel10-8.3.0', arch: 'x64' },
+          { dist: '10', mongo: '9.0.2', expected: 'x86_64-rhel10-9.0.2', arch: 'x64' },
+          { dist: '10', mongo: '7.0.4', expected: 'aarch64-rhel10-7.0.4', arch: 'arm64' },
+          { dist: '10', mongo: '8.3.0', expected: 'aarch64-rhel10-8.3.0', arch: 'arm64' },
+          { dist: '10', mongo: '9.0.2', expected: 'aarch64-rhel10-9.0.2', arch: 'arm64' },
         ])(
           'Release: $dist ($arch) at MongoDB $mongo, Expecting $expected',
           async ({ arch, dist, mongo, expected }) => {
@@ -786,7 +763,7 @@ describe('MongoBinaryDownloadUrl', () => {
             },
           });
           expect(await du.getDownloadUrl()).toBe(
-            'https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-rhel70-5.0.0.tgz'
+            'https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-rhel93-5.0.0.tgz'
           );
 
           expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
@@ -807,7 +784,7 @@ describe('MongoBinaryDownloadUrl', () => {
             },
           });
           expect(await du.getDownloadUrl()).toBe(
-            'https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-rhel70-5.0.0.tgz'
+            'https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-rhel93-5.0.0.tgz'
           );
 
           expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
@@ -997,7 +974,6 @@ describe('MongoBinaryDownloadUrl', () => {
       }
 
       it.each<TestCase>([
-        { mongo: '4.2.0', expected: '/win32/mongodb-win32-x86_64-2012plus-4.2.0', arch: 'x64' },
         { mongo: '4.4.0', expected: '/windows/mongodb-windows-x86_64-4.4.0', arch: 'x64' },
         { mongo: '7.0.14', expected: '/windows/mongodb-windows-x86_64-7.0.14', arch: 'x64' },
         { mongo: '8.0.0', expected: '/windows/mongodb-windows-x86_64-8.0.0', arch: 'x64' },
@@ -1184,17 +1160,6 @@ describe('MongoBinaryDownloadUrl', () => {
       ).toBe('ubuntu1804');
     });
 
-    it('should return a archive name for Ubuntu 20.04', () => {
-      downloadUrl.version = '4.2.0';
-      expect(
-        downloadUrl.getUbuntuVersionString({
-          os: 'linux',
-          dist: 'Ubuntu Linux',
-          release: '20.04',
-        })
-      ).toBe('ubuntu1804');
-    });
-
     it('should return a archive name for Ubuntu 21.04 using 2004', () => {
       downloadUrl.version = '5.0.3';
       expect(
@@ -1204,17 +1169,6 @@ describe('MongoBinaryDownloadUrl', () => {
           release: '21.04',
         })
       ).toBe('ubuntu2004');
-    });
-
-    it('should return a archive name for Ubuntu 22.04 using  1804 4.0', () => {
-      downloadUrl.version = '4.2.0';
-      expect(
-        downloadUrl.getUbuntuVersionString({
-          os: 'linux',
-          dist: 'Ubuntu Linux',
-          release: '22.04',
-        })
-      ).toBe('ubuntu1804');
     });
 
     it('should return a archive name for Ubuntu 22.04 using 2004 4.4', () => {
@@ -1502,15 +1456,6 @@ describe('MongoBinaryDownloadUrl', () => {
     it('for mongodb 4.4', () => {
       downloadUrl.version = '4.4.0';
       expect(downloadUrl.getArchiveNameWin()).toBe('mongodb-windows-x86_64-4.4.0.zip');
-    });
-
-    it('for mongodb 4.2', () => {
-      // custom reset, because of versions below 4.3.0 using win32 (setting in translatePlatform)
-      downloadUrl = new MongoBinaryDownloadUrl({
-        ...downloadUrlBase,
-        version: '4.2.0',
-      });
-      expect(downloadUrl.getArchiveNameWin()).toBe('mongodb-win32-x86_64-2012plus-4.2.0.zip');
     });
 
     it('should allow v5.0-latest', () => {

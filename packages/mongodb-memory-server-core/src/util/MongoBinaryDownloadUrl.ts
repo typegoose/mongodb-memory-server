@@ -23,7 +23,7 @@ export interface MongoBinaryDownloadUrlOpts {
 }
 
 /** Set the default ubuntu version number */
-export const DEFAULT_UBUNTU_YEAR = 22; // TODO: try to keep this up-to-date to the latest LTS
+export const DEFAULT_UBUNTU_YEAR = 24; // TODO: try to keep this up-to-date to the latest LTS
 
 /**
  * Download URL generator
@@ -106,15 +106,6 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
    */
   getArchiveNameWin(): string {
     let name = `mongodb-${this.platform}-${this.arch}`;
-    const coercedVersion = semver.coerce(this.version);
-
-    if (!isNullOrUndefined(coercedVersion)) {
-      if (semver.satisfies(coercedVersion, '4.2.x')) {
-        name += '-2012plus';
-      } else if (semver.lt(coercedVersion, '4.1.0')) {
-        name += '-2008plus-ssl';
-      }
-    }
 
     name += `-${this.version}.zip`;
 
@@ -126,15 +117,8 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
    * (from: https://www.mongodb.org/dl/osx)
    */
   getArchiveNameOsx(): string {
-    let name = `mongodb-osx`;
+    let name = `mongodb-macos`;
     const coercedVersion = semver.coerce(this.version);
-
-    if (!isNullOrUndefined(coercedVersion) && semver.gte(coercedVersion, '3.2.0')) {
-      name += '-ssl';
-    }
-    if (isNullOrUndefined(coercedVersion) || semver.gte(coercedVersion, '4.2.0')) {
-      name = `mongodb-macos`; // somehow these files are not listed in https://www.mongodb.org/dl/osx
-    }
 
     // mongodb has native arm64
     if (this.arch === 'aarch64') {
@@ -245,7 +229,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       return this.getUbuntuVersionString({
         os: 'linux',
         dist: 'Ubuntu Linux',
-        release: '22.04',
+        release: '26.04',
       });
     } else if (regexHelper(/gentoo/i, os)) {
       // it seems like debian binaries work for gentoo too (at least most), see https://github.com/typegoose/mongodb-memory-server/issues/639
@@ -256,7 +240,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       return this.getDebianVersionString({
         os: 'linux',
         dist: 'Debian',
-        release: '11',
+        release: '12',
       });
     } else if (regexHelper(/unknown/i, os)) {
       // "unknown" is likely to happen if no release file / command could be found
@@ -275,7 +259,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
    */
   getDebianVersionString(os: LinuxOS): string {
     let name = 'debian';
-    const release: number = parseFloat(os.release);
+    let release: number = parseFloat(os.release);
     const coercedVersion = semver.coerce(this.version);
 
     if (isNullOrUndefined(coercedVersion)) {
@@ -286,7 +270,18 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
     // see https://tracker.debian.org/news/1433360/accepted-base-files-13-source-into-unstable/
     const isTesting = ['unstable', 'testing', ''].includes(os.release);
 
-    if (isTesting || release >= 12) {
+    if (isTesting) {
+      // Highest known version mongodb supports
+      release = 13;
+    }
+
+    if (release >= 13 && semver.gte(coercedVersion, '9.0.2')) {
+      name += '13';
+    } else if (
+      release >= 12 &&
+      (semver.gte(coercedVersion, '7.0.3') ||
+        (testVersionIsLatest(this.version) && semver.gte(coercedVersion, '7.0.0')))
+    ) {
       name += '12';
     } else if (release >= 11) {
       // Debian 11 is compatible with the binaries for debian 10
@@ -304,22 +299,14 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       name += '92';
     }
 
-    if (isTesting || release >= 12) {
+    if (release >= 12) {
       if (semver.lt(coercedVersion, '7.0.3') && !testVersionIsLatest(this.version)) {
+        const debianVersion = isTesting ? os.codename : (release ?? os.release);
         throw new KnownVersionIncompatibilityError(
-          `Debian ${release || os.release || os.codename}`,
+          `Debian ${debianVersion}`,
           this.version,
           '>=7.0.3',
           'Mongodb does not provide binaries for versions before 7.0.3 for Debian 12+ and also cannot be mapped to a previous Debian release'
-        );
-      }
-    } else if (release >= 10) {
-      if (semver.lt(coercedVersion, '4.2.1') && !testVersionIsLatest(this.version)) {
-        throw new KnownVersionIncompatibilityError(
-          `Debian ${release || os.release || os.codename}`,
-          this.version,
-          '>=4.2.1',
-          'Mongodb does not provide binaries for versions before 4.2.1 for Debian 10+ and also cannot be mapped to a previous Debian release'
         );
       }
     }
@@ -342,8 +329,8 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
     const rhelOS: LinuxOS = {
       os: 'linux',
       dist: 'rhel',
-      // fallback to 8.0
-      release: '8.0',
+      // fallback
+      release: '9.3',
     };
 
     // rough fedora->rhel version mapping
@@ -419,7 +406,13 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
 
       // as of mongodb 8.0.9, there are currently no binaries for rhel 10.0
 
-      if (semver.satisfies(releaseAsSemver, '>=9.3.0') && semver.gte(coercedVersion, '8.0.0')) {
+      if (semver.satisfies(releaseAsSemver, '>=10.0.0') && semver.gte(coercedVersion, '7.0.4')) {
+        // since mongodb 7.0.4 there are binaries for `rhel10`
+        name += '10';
+      } else if (
+        semver.satisfies(releaseAsSemver, '>=9.3.0') &&
+        semver.gte(coercedVersion, '8.0.0')
+      ) {
         // since mongodb 8.0.0 there are only binaries for `rhel93`, no more `rhel90`
         name += '93';
       } else if (semver.satisfies(releaseAsSemver, '>=9.0.0')) {
@@ -428,7 +421,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       } else if (semver.satisfies(releaseAsSemver, '8.2.0') && this.arch == 'aarch64') {
         // Mongodb changed its naming for rhel8 only https://jira.mongodb.org/browse/SERVER-92375
         // NOTE: as of 10.10.2024 `(rhel8|rhel80)-7.0.13` is not downloadable but `7.0.14` is
-        if (semver.satisfies(coercedVersion, '^5.0.29 || ^6.0.17 || ^7.0.13 || ^8.0.0')) {
+        if (semver.satisfies(coercedVersion, '^5.0.29 || ^6.0.17 || ^7.0.13 || >=8.0.0')) {
           name += '8';
         } else {
           name += '82';
@@ -436,7 +429,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       } else if (semver.satisfies(releaseAsSemver, '^8.0.0')) {
         // Mongodb changed its naming for rhel8 only https://jira.mongodb.org/browse/SERVER-92375
         // NOTE: as of 10.10.2024 `(rhel8|rhel80)-7.0.13` is not downloadable but `7.0.14` is
-        if (semver.satisfies(coercedVersion, '^5.0.29 || ^6.0.17 || ^7.0.13 || ^8.0.0')) {
+        if (semver.satisfies(coercedVersion, '^5.0.29 || ^6.0.17 || ^7.0.13 || >=8.0.0')) {
           name += '8';
         } else {
           name += '80';
@@ -455,7 +448,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
     if (name === 'rhel') {
       log('getRhelVersionString: falling back to "70"');
       // fallback to "70", because that is what currently is supporting 3.6 to 5.0 and should work with many
-      name += '70';
+      name += '93';
     }
 
     return name;
@@ -571,7 +564,7 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
           os: 'linux',
           dist: 'ubuntu',
           release:
-            mintToUbuntuRelease[parseInt(os.release.split('.')[0])] || mintToUbuntuRelease[21],
+            mintToUbuntuRelease[parseInt(os.release.split('.')[0])] || mintToUbuntuRelease[22],
         };
       }
 
@@ -621,29 +614,6 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       ubuntuYear = DEFAULT_UBUNTU_YEAR;
     }
 
-    if (this.arch === 'aarch64') {
-      // this is because, before version 4.1.10, everything for "arm64" / "aarch64" were just "arm64" and for "ubuntu1604"
-      if (semver.satisfies(coercedVersion, '<4.1.10')) {
-        this.arch = 'arm64';
-
-        return 'ubuntu1604';
-      }
-      // this is because versions below "4.4.0" did not provide an binary for anything above 1804
-      if (semver.satisfies(coercedVersion, '>=4.1.10 <4.4.0')) {
-        return 'ubuntu1804';
-      }
-    }
-
-    // there are no MongoDB <=4.3.x binary distributions for ubuntu > 18
-    // https://www.mongodb.org/dl/linux/x86_64-ubuntu1804
-    if (ubuntuYear > 18 && semver.satisfies(coercedVersion, '<=4.3.x')) {
-      log(
-        `getUbuntuVersionString: ubuntuYear is "${ubuntuYear}", which dosnt have an "<=4.3.x" version, defaulting to "1804"`
-      );
-
-      return 'ubuntu1804';
-    }
-
     // there are only binaries for 2204 since 6.0.4 (and not binaries for ubuntu2104)
     if (ubuntuYear >= 21 && semver.satisfies(coercedVersion, '<6.0.4')) {
       return 'ubuntu2004';
@@ -654,6 +624,11 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
       return 'ubuntu2204';
     }
 
+    // there are only binaries for 2604 since 9.0.4
+    if (ubuntuYear >= 24 && semver.satisfies(coercedVersion, '<9.0.4')) {
+      return 'ubuntu2404';
+    }
+
     // base case for higher than mongodb supported ubuntu versions
     {
       // TODO: try to keep this up-to-date to the latest mongodb supported ubuntu version
@@ -661,14 +636,14 @@ export class MongoBinaryDownloadUrl implements MongoBinaryDownloadUrlOpts {
        * Highest ubuntu year supported by mongodb binaries
        * @see https://www.mongodb.com/download-center/community/releases/archive
        */
-      const highestUbuntuYear = 24; // 24 is the highest supported as of mongodb 8.0.1
+      const highestUbuntuYear = 26; // 26 is the highest supported as of mongodb 9.0.4
 
       if (ubuntuYear > highestUbuntuYear) {
         log(
           `getUbuntuVersionString: ubuntuYear "${ubuntuYear}" is higher than the currently supported mongodb year of "${highestUbuntuYear}". Using highest known ubuntu year.`
         );
 
-        return 'ubuntu2404';
+        return 'ubuntu2604';
       }
     }
 

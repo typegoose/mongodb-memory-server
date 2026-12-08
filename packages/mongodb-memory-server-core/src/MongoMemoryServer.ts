@@ -529,7 +529,16 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
     const { mongodOptions, createAuth, data } = await this.getStartOptions(useSamePort);
     this.debug(`_startUpInstance: Creating new MongoDB instance with options:`, mongodOptions);
 
-    const instance = await MongoInstance.create(mongodOptions);
+    let instance: MongoInstance;
+    try {
+      instance = await MongoInstance.create(mongodOptions);
+    } catch (err) {
+      if (!isNullOrUndefined(data.tmpDir)) {
+        await removeDir(data.tmpDir);
+      }
+
+      throw err;
+    }
 
     this._instanceInfo = {
       ...data,
@@ -775,16 +784,20 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
    * Create the Root user and additional users using the [localhost exception](https://www.mongodb.com/docs/manual/core/localhost-exception/#std-label-localhost-exception)
    * This Function assumes "this.opts.auth" is already processed into "this.auth"
    * @param data Used to get "ip" and "port"
+   * @param serverCount Number of servers in the replica set, used for writeConcern
    * @internal
    */
-  async createAuth(data: StartupInstanceData): Promise<void> {
+  async createAuth(data: StartupInstanceData, serverCount: number = 1): Promise<void> {
     assertion(
       !isNullOrUndefined(this.auth),
       new Error('"createAuth" got called, but "this.auth" is undefined!')
     );
     assertionInstanceInfo(this._instanceInfo);
     this.debug('createAuth: options:', this.auth);
-    let con: MongoClient = await MongoClient.connect(uriTemplate(data.ip, data.port, 'admin'));
+    // pass "os" explicitly, the driver's dynamic import of it fails in jest (https://jira.mongodb.org/browse/NODE-7832)
+    let con: MongoClient = await MongoClient.connect(uriTemplate(data.ip, data.port, 'admin'), {
+      runtimeAdapters: { os },
+    });
 
     try {
       let db = con.db('admin'); // just to ensure it is actually the "admin" database AND to have the "Db" data
@@ -800,9 +813,10 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
           as: 'ROOTUSER',
         },
         roles: ['root'],
-        // "writeConcern" is needced, otherwise replset servers might fail with "auth failed: such user does not exist"
+        // "writeConcern" is needed, otherwise replset servers might fail with "auth failed: such user does not exist"
         writeConcern: {
-          w: 'majority',
+          // emulate a write concern of "all", as that does not natively exist
+          w: serverCount,
         },
       } as CreateUserMongoDB);
 
@@ -818,10 +832,10 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
 
         // reconnecting the database because the root user now exists and the "localhost exception" only allows the first user
         await con.close();
-        con = await MongoClient.connect(
-          this.getUri('admin'),
-          this._instanceInfo.instance.extraConnectionOptions ?? {}
-        );
+        con = await MongoClient.connect(this.getUri('admin'), {
+          runtimeAdapters: { os },
+          ...this._instanceInfo.instance.extraConnectionOptions,
+        });
         db = con.db('admin');
 
         for (const user of this.auth.extraUsers) {
@@ -847,7 +861,7 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
             digestPassword: user.digestPassword ?? true,
             // "writeConcern" is needced, otherwise replset servers might fail with "auth failed: such user does not exist"
             writeConcern: {
-              w: 'majority',
+              w: serverCount,
             },
           } as CreateUserMongoDB);
         }
