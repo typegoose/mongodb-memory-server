@@ -48,6 +48,7 @@ Works perfectly with any CI runner that can run NodeJS applications.
 - [Credits](#credits)
   - [Inspired by](#inspired-by)
   - [Maintainers](#maintainers)
+  - [Past Maintainers](#past-maintainers)
 - [Funding](#funding)
   - [Contributors](#contributors)
   - [Backers](#backers)
@@ -302,8 +303,11 @@ Inspired by alternative runners for [mongodb-prebuilt](https://github.com/winfin
 ### Maintainers
 
 - [@nodkz](https://github.com/nodkz) Pavel Chertorogov
-- [@AJRdev](https://github.com/AJRdev) Andre Ranarivelo
 - [@hasezoey](https://github.com/hasezoey)
+
+### Past Maintainers
+
+- [@AJRdev](https://github.com/AJRdev) Andre Ranarivelo
 
 ## Funding
 
