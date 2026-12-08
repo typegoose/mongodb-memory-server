@@ -1,3 +1,10 @@
+## [11.5.0](https://github.com/typegoose/mongodb-memory-server/compare/v11.4.0...v11.5.0) (2026-12-08)
+
+### Features
+
+* **resolveConfig:** update default binary version to 8.2.11 ([73518b3](https://github.com/typegoose/mongodb-memory-server/commit/73518b3a9058a96680f5292a77e34d654306eb0b))
+* update default-4.4-binary to 4.4.31 ([06bb372](https://github.com/typegoose/mongodb-memory-server/commit/06bb372be72736f817f2c39ec4ae5d76715814e1))
+
 ## [11.4.0](https://github.com/typegoose/mongodb-memory-server/compare/v11.3.0...v11.4.0) (2026-11-21)
 
 ### Fixes
