@@ -1,0 +1,1 @@
+"use strict";(globalThis.webpackChunkmongodb_memory_server_website||=[]).push([[3420],{5824(e){e.exports=JSON.parse('{"metadata":{"permalink":"/mongodb-memory-server/versions/11.x/blog","page":1,"postsPerPage":10,"totalPages":1,"totalCount":0,"blogDescription":"Blog","blogTitle":"Blog"}}')}}]);
