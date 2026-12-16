@@ -97,42 +97,6 @@ describe('MongoBinaryDownload', () => {
     expect(callArg1.agent.proxy.href).toBe('http://user:pass@proxy:8080/');
   });
 
-  it('should not reject unauthorized when npm strict-ssl config is false', async () => {
-    // npm sets false config value as empty string in env vars
-    process.env['npm_config_strict_ssl'] = '';
-
-    const du = new MongoBinaryDownload({ downloadDir: '/' });
-    jest.spyOn(du, 'httpDownload').mockResolvedValue('/tmp/someFile.tgz');
-    jest.spyOn(utils, 'pathExists').mockResolvedValue(false);
-
-    await du.download('https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2204-7.0.4.tgz');
-    expect(du.httpDownload).toHaveBeenCalledTimes(1);
-    const callArg1 = (
-      (du.httpDownload as jest.Mock).mock.calls[0] as Parameters<
-        MongoBinaryDownload['httpDownload']
-      >
-    )[1];
-    expect(callArg1.rejectUnauthorized).toEqual(false);
-  });
-
-  it('should reject unauthorized when npm strict-ssl config is true', async () => {
-    // npm sets true config value as string 'true' in env vars
-    process.env['npm_config_strict_ssl'] = 'true';
-
-    const du = new MongoBinaryDownload({ downloadDir: '/' });
-    jest.spyOn(du, 'httpDownload').mockResolvedValue('/tmp/someFile.tgz');
-    jest.spyOn(utils, 'pathExists').mockResolvedValue(false);
-
-    await du.download('https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2204-7.0.4.tgz');
-    expect(du.httpDownload).toHaveBeenCalledTimes(1);
-    const callArg1 = (
-      (du.httpDownload as jest.Mock).mock.calls[0] as Parameters<
-        MongoBinaryDownload['httpDownload']
-      >
-    )[1];
-    expect(callArg1.rejectUnauthorized).toEqual(true);
-  });
-
   it('makeMD5check returns true if md5 of downloaded mongoDBArchive is the same as in the reference result', async () => {
     const someMd5 = 'md5';
     const mongoDBArchivePath = '/some/path';
@@ -532,7 +496,19 @@ describe('MongoBinaryDownload', () => {
     let cert: string;
 
     let resume_before: any;
+    let strict_ssl_before: string | undefined;
+    let proxy_before: Map<string, string | undefined>;
 
+    const proxyEnvNames = [
+      'yarn_https-proxy',
+      'yarn_proxy',
+      'npm_config_https-proxy',
+      'npm_config_proxy',
+      'https_proxy',
+      'http_proxy',
+      'HTTPS_PROXY',
+      'HTTP_PROXY',
+    ];
     const totalBytes = 1024 * 10;
 
     beforeAll(async () => {
@@ -543,12 +519,16 @@ describe('MongoBinaryDownload', () => {
       cert = await fspromises.readFile(path.resolve(certPath, './certificate.crt'), 'utf-8');
 
       resume_before = process.env[envName(ResolveConfigVariables.RESUME_DOWNLOAD)];
+      strict_ssl_before = process.env[envName(ResolveConfigVariables.STRICT_SSL)];
+      proxy_before = new Map(proxyEnvNames.map((name) => [name, process.env[name]]));
     });
 
     beforeEach(async () => {
       tmpdir = await utils.createTmpDir('mongo-mem-test-download-');
 
       delete process.env[envName(ResolveConfigVariables.RESUME_DOWNLOAD)];
+      delete process.env[envName(ResolveConfigVariables.STRICT_SSL)];
+      proxyEnvNames.forEach((name) => delete process.env[name]);
     });
     afterEach(async () => {
       await utils.removeDir(tmpdir);
@@ -564,6 +544,15 @@ describe('MongoBinaryDownload', () => {
 
     afterAll(() => {
       process.env[envName(ResolveConfigVariables.RESUME_DOWNLOAD)] = resume_before;
+      process.env[envName(ResolveConfigVariables.STRICT_SSL)] = strict_ssl_before;
+
+      proxy_before.forEach((value, name) => {
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      });
     });
 
     async function createTestServer(
@@ -919,6 +908,55 @@ describe('MongoBinaryDownload', () => {
         // replace to consistent port, as the test server uses a dynamic port
         expect(JSON.stringify(err).replace(baseurl, 'https://localhost:5000')).toMatchSnapshot();
       }
+    });
+
+    describe('Certificate validation', () => {
+      async function createDownload() {
+        jest.spyOn(console, 'log').mockImplementation(() => void 0);
+        const baseurl = await createTestServer();
+        const downloadDir = path.join(tmpdir, 'downloadDir');
+
+        await utils.mkdir(downloadDir);
+
+        const mbd = new MongoBinaryDownload({ downloadDir, version: '8.0.0' });
+        mbd.isTTY = false;
+
+        return {
+          mbd,
+          outfile: path.join(downloadDir, 'archive.tgz'),
+          url: baseurl + '/certificate/archive.tgz',
+        };
+      }
+
+      it('should validate and reject certificates by default', async () => {
+        const { mbd, url } = await createDownload();
+
+        await expect(mbd.download(url)).rejects.toHaveProperty(
+          'code',
+          expect.stringMatching(
+            /^(?:CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE|ERR_TLS_)/
+          )
+        );
+      });
+
+      it('should validate and reject certificates when explicitly enabled', async () => {
+        process.env[envName(ResolveConfigVariables.STRICT_SSL)] = 'true';
+        const { mbd, url } = await createDownload();
+
+        await expect(mbd.download(url)).rejects.toHaveProperty(
+          'code',
+          expect.stringMatching(
+            /^(?:CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE|ERR_TLS_)/
+          )
+        );
+      });
+
+      it('should not reject invalid or self-signed certificates when disabled', async () => {
+        process.env[envName(ResolveConfigVariables.STRICT_SSL)] = 'false';
+        const { mbd, outfile, url } = await createDownload();
+
+        await expect(mbd.download(url)).resolves.toStrictEqual(outfile);
+      });
     });
   });
 
