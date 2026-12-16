@@ -308,6 +308,17 @@ This option does not apply to:
 - a binary provided via `SYSTEM_BINARY`. System binaries are never extracted by this package, so no checksum sidecar is ever generated or checked for them.
 - the binary being validated right after extraction.
 
+### STRICT_SSL
+
+|        Environment Variable        |       PackageJson        |
+| :--------------------------------: | :----------------------: |
+| `MONGOMS_STRICT_SSL` | `strictSsl` |
+
+Option `STRICT_SSL` is used to explicitly enable or disable certificate validation.
+This may be used for serving from a custom, self-signed server or when behind a proxy.
+
+Default: `true`
+
 ## How to use them in the package.json
 
 To use the config options in the `package.json`, they need to be camelCased (and without `_`), and need to be in the property `config.mongodbMemoryServer`

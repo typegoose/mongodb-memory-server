@@ -37,6 +37,7 @@ export enum ResolveConfigVariables {
   DISTRO = 'DISTRO',
   RESUME_DOWNLOAD = 'RESUME_DOWNLOAD',
   VALIDATE_BINARY_CHECKSUM = 'VALIDATE_BINARY_CHECKSUM',
+  STRICT_SSL = 'STRICT_SSL',
 }
 
 /** The Prefix for Environmental values */
@@ -57,6 +58,7 @@ export const defaultValues = new Map<ResolveConfigVariables, string>([
   [ResolveConfigVariables.MAX_RETRIES, '3'], // Default maxRetries for downloads
   [ResolveConfigVariables.RESUME_DOWNLOAD, 'true'],
   [ResolveConfigVariables.VALIDATE_BINARY_CHECKSUM, 'false'],
+  [ResolveConfigVariables.STRICT_SSL, 'true'],
 ]);
 
 /** Interface for storing information about the found package.json from `findPackageJson` */

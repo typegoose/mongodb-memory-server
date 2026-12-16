@@ -217,7 +217,6 @@ export class MongoBinaryDownload {
    * @returns The Path to the downloaded archive file
    */
   async download(downloadUrl: string): Promise<string> {
-    log('download');
     const proxy =
       process.env['yarn_https-proxy'] ||
       process.env.yarn_proxy ||
@@ -228,10 +227,12 @@ export class MongoBinaryDownload {
       process.env.HTTPS_PROXY ||
       process.env.HTTP_PROXY;
 
-    const strictSsl = process.env.npm_config_strict_ssl === 'true';
+    const strictSsl = envToBool(resolveConfig(ResolveConfigVariables.STRICT_SSL));
 
     const urlObject = new URL(downloadUrl);
     urlObject.port = urlObject.port || '443';
+
+    log(`Download for URL "${downloadUrl}", with proxy "${proxy}" and strict SSL "${strictSsl}"`);
 
     const requestOptions: RequestOptions = {
       method: 'GET',
