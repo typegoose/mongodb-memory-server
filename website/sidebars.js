@@ -39,6 +39,7 @@ module.exports = {
       'guides/known-issues',
       'guides/error-warning-details',
       'guides/mongodb-server-versions',
+      'guides/binary-downloads',
       'guides/common-issues',
     ],
     Migration: [
