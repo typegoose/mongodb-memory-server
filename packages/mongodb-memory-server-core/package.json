@@ -54,7 +54,7 @@
     "https-proxy-agent": "^7.0.6",
     "mongodb": "^7.9.0",
     "new-find-package-json": "^2.0.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "tar-stream": "^3.2.1",
     "tslib": "^2.9.1",
     "yauzl": "^3.4.0"
