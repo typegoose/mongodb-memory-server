@@ -1,3 +1,9 @@
+## [11.6.0](https://github.com/typegoose/mongodb-memory-server/compare/v11.5.0...v11.6.0) (2026-12-18)
+
+### Features
+
+* **MongoBinaryDownload:** add new option STRICT_SSL ([461669f](https://github.com/typegoose/mongodb-memory-server/commit/461669f0b5aae037b5f344619c5b7593229d5015))
+
 ## [11.5.0](https://github.com/typegoose/mongodb-memory-server/compare/v11.4.0...v11.5.0) (2026-12-08)
 
 ### Features
