@@ -1,3 +1,13 @@
+## [12.1.0](https://github.com/typegoose/mongodb-memory-server/compare/v12.0.0...v12.1.0) (2026-12-18)
+
+### Features
+
+* **MongoBinaryDownload:** add new option STRICT_SSL ([62b10db](https://github.com/typegoose/mongodb-memory-server/commit/62b10db9056cec020e3cd85f6d3121c2efb844d4))
+
+### Dependencies
+
+* **semver:** upgrade to 7.8.6 ([2c08325](https://github.com/typegoose/mongodb-memory-server/commit/2c083255c40fe9d007b34ef1613da106d36d3342))
+
 ## [12.0.0](https://github.com/typegoose/mongodb-memory-server/compare/v11.4.0...v12.0.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
