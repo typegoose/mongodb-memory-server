@@ -1002,6 +1002,35 @@ describe('DryBinary', () => {
       });
     });
 
+    it('should parse and overwrite input options WINDOWS with windows in archive name', async () => {
+      const input = 'https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.1.zip';
+      // The following options are made different to check that the function actually changes them
+      const customos: OtherOS = {
+        os: 'win32',
+      };
+      const origOptions: Required<binary.DryMongoBinaryOptions> = {
+        version: '4.4.4',
+        arch: 'arm64',
+        os: customos,
+        downloadDir: '/path/to/somewhere',
+        systemBinary: '',
+        platform: 'win32',
+      };
+
+      const output = binary.DryMongoBinary.parseArchiveNameRegex(input, origOptions);
+
+      expect(output).toStrictEqual<binary.DryMongoBinaryOptions>({
+        version: '8.0.1',
+        arch: 'x86_64',
+        downloadDir: origOptions.downloadDir,
+        systemBinary: '',
+        os: {
+          os: 'windows',
+        },
+        platform: 'win32',
+      });
+    });
+
     it('should throw a Error when no matches are found [NoRegexMatchError]', async () => {
       const customos: OtherOS = {
         os: 'win32',
