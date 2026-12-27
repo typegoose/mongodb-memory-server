@@ -571,9 +571,11 @@ describe('MongoBinaryDownload', () => {
       timeoutFirstRequest?: boolean,
       statusCode?: number,
       interruptEveryRequest: boolean = false,
-      ignoreRange: boolean = false
+      ignoreRange: boolean = false,
+      dropBodyOfRequest?: number
     ) {
       let isFirstRequest = true;
+      let requestCount = 0;
 
       const builder = https.createServer(
         {
@@ -584,6 +586,20 @@ describe('MongoBinaryDownload', () => {
           if (!req.url?.endsWith('/archive.tgz')) {
             res.writeHead(404, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: `Invalid Path ${req.url}` }));
+
+            return;
+          }
+
+          requestCount += 1;
+
+          // ignore "Range" and close the connection before sending any of the body
+          if (requestCount === dropBodyOfRequest) {
+            res.writeHead(200, {
+              'Content-Type': 'application/gzip',
+              'Content-Length': totalBytes,
+            });
+            res.flushHeaders();
+            setTimeout(() => res.destroy(), 50);
 
             return;
           }
@@ -601,6 +617,13 @@ describe('MongoBinaryDownload', () => {
               'Content-Type': 'application/xml',
             });
 
+            res.end();
+
+            return;
+          }
+
+          if (rangeStart >= totalBytes) {
+            res.writeHead(416, { 'Content-Range': `bytes */${totalBytes}` });
             res.end();
 
             return;
@@ -809,6 +832,124 @@ describe('MongoBinaryDownload', () => {
 
       const resolved = await mbd.httpDownload(
         new URL(baseurl + '/6/archive.tgz'),
+        {
+          rejectUnauthorized: false,
+        },
+        outfile,
+        tmpfile,
+        2,
+        0,
+        5000
+      );
+
+      expect(resolved).toStrictEqual(outfile);
+
+      const stat = await utils.statPath(outfile);
+
+      expect(stat).not.toBeUndefined();
+      utils.assertion(stat !== undefined); // for types
+
+      expect(stat.size).toStrictEqual(totalBytes);
+
+      const buffer = await fspromises.readFile(outfile, null);
+
+      const expected = genBuffer(totalBytes, 0);
+
+      expect(buffer).toStrictEqual(expected);
+    });
+
+    it('should not reuse "Range" if the partial file got emptied by the previous attempt', async () => {
+      process.env[envName(ResolveConfigVariables.RESUME_DOWNLOAD)] = 'true';
+
+      jest.spyOn(console, 'log').mockImplementation(() => void 0);
+      const baseurl = await createTestServer(
+        totalBytes / 2,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        2
+      );
+
+      const downloadDir = path.join(tmpdir, 'downloadDir');
+
+      await utils.mkdir(downloadDir);
+
+      const outfile = path.join(downloadDir, 'archive.tgz');
+      const tmpfile = outfile + '.downloading';
+
+      const options: MongoBinaryOpts = {
+        arch: 'x64',
+        downloadDir,
+        os: {
+          os: 'linux',
+          dist: 'Ubuntu Linux',
+          release: '24.04',
+        },
+        version: '8.0.0',
+      };
+      const mbd = new MongoBinaryDownload(options);
+      mbd.isTTY = false;
+
+      const resolved = await mbd.httpDownload(
+        new URL(baseurl + '/7/archive.tgz'),
+        {
+          rejectUnauthorized: false,
+        },
+        outfile,
+        tmpfile,
+        3,
+        0,
+        5000
+      );
+
+      expect(resolved).toStrictEqual(outfile);
+
+      const stat = await utils.statPath(outfile);
+
+      expect(stat).not.toBeUndefined();
+      utils.assertion(stat !== undefined); // for types
+
+      expect(stat.size).toStrictEqual(totalBytes);
+
+      const buffer = await fspromises.readFile(outfile, null);
+
+      const expected = genBuffer(totalBytes, 0);
+
+      expect(buffer).toStrictEqual(expected);
+    });
+
+    it('should not reuse "Range" after status 416', async () => {
+      process.env[envName(ResolveConfigVariables.RESUME_DOWNLOAD)] = 'true';
+
+      jest.spyOn(console, 'log').mockImplementation(() => void 0);
+      const baseurl = await createTestServer();
+
+      const downloadDir = path.join(tmpdir, 'downloadDir');
+
+      await utils.mkdir(downloadDir);
+
+      const outfile = path.join(downloadDir, 'archive.tgz');
+      const tmpfile = outfile + '.downloading';
+
+      // nothing is left to resume, so the server answers "416"
+      await fspromises.writeFile(tmpfile, genBuffer(totalBytes, 0));
+
+      const options: MongoBinaryOpts = {
+        arch: 'x64',
+        downloadDir,
+        os: {
+          os: 'linux',
+          dist: 'Ubuntu Linux',
+          release: '24.04',
+        },
+        version: '8.0.0',
+      };
+      const mbd = new MongoBinaryDownload(options);
+      mbd.isTTY = false;
+
+      const resolved = await mbd.httpDownload(
+        new URL(baseurl + '/8/archive.tgz'),
         {
           rejectUnauthorized: false,
         },
