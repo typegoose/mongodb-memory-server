@@ -532,8 +532,14 @@ This likely means there has been a bug or your filesystem is bad, please report 
       const stat = await statPath(tempDownloadLocation);
 
       if (stat && stat.size != 0) {
-        useHttpsOptions.headers = useHttpsOptions.headers ?? {};
-        (useHttpsOptions.headers as OutgoingHttpHeaders)['Range'] = `bytes=${stat.size}-`;
+        // dont modify the given options, otherwise the next attempt would also send this "Range"
+        useHttpsOptions = {
+          ...useHttpsOptions,
+          headers: {
+            ...(useHttpsOptions.headers as OutgoingHttpHeaders | undefined),
+            Range: `bytes=${stat.size}-`,
+          },
+        };
         offset = stat.size;
         log(`httpDownload: resuming download at ${offset}`);
       }
