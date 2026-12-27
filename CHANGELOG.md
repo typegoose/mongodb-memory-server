@@ -1,3 +1,9 @@
+## [12.1.1-beta.1](https://github.com/typegoose/mongodb-memory-server/compare/v12.1.0...v12.1.1-beta.1) (2026-12-27)
+
+### Fixes
+
+* **DryMongoBinary::parseArchiveNameRegex:** change regex to include "windows" ([0b33a9a](https://github.com/typegoose/mongodb-memory-server/commit/0b33a9a3781fef4ea5e5ed56a45ecebde19a0ffb))
+
 ## [12.1.0](https://github.com/typegoose/mongodb-memory-server/compare/v12.0.0...v12.1.0) (2026-12-18)
 
 ### Features
