@@ -1224,7 +1224,7 @@ describe('MongoMemoryServer', () => {
   it('should transfer "launchTimeout" option to the MongoInstance', async () => {
     const createSpy = jest.spyOn(MongoInstance, 'create').mockImplementation(
       // @ts-expect-error This can work, because the instance is not used in the function that is tested here, beyond setting some extra options
-      () => Promise.resolve({})
+      () => Promise.resolve({ instanceOpts: { port: 27017 } })
     );
 
     const mongoServer = new MongoMemoryServer({ instance: { launchTimeout: 2000 } });
@@ -1416,14 +1416,86 @@ describe('MongoMemoryServer', () => {
       expect(mongoServer.state).toStrictEqual(MongoMemoryServerStates.new);
     });
   });
+  describe('port chosen by mongod (#1073)', () => {
+    it('should start without probing and use the actual port', async () => {
+      const spy = jest.spyOn(getport, 'getFreePort');
+      const servers = await Promise.all([MongoMemoryServer.create(), MongoMemoryServer.create()]);
+
+      try {
+        expect(spy).not.toHaveBeenCalled();
+
+        const ports = servers.map((s) => s.instanceInfo!.port);
+        expect(ports[0]).not.toStrictEqual(ports[1]);
+
+        for (const server of servers) {
+          const { port, instance } = server.instanceInfo!;
+          expect(port).toBeGreaterThan(0);
+          expect(instance.instanceOpts.port).toStrictEqual(port);
+          expect(server.getUri()).toStrictEqual(`mongodb://127.0.0.1:${port}/`);
+
+          const con = await MongoClient.connect(server.getUri(), clientOpts);
+          await con.db('admin').command({ ping: 1 });
+          await con.close();
+        }
+      } finally {
+        await Promise.all(servers.map((s) => s.stop()));
+      }
+    });
+
+    it('should keep the port on a restart', async () => {
+      const server = await MongoMemoryServer.create();
+      const port = server.instanceInfo!.port;
+
+      await server.stop({ doCleanup: false });
+      await server.start(true);
+
+      expect(server.instanceInfo!.port).toStrictEqual(port);
+      expect(server.instanceInfo!.instance.instanceOpts.port).toStrictEqual(port);
+
+      await server.stop();
+    });
+  });
+
   describe('getNewPort()', () => {
     it('should probe on the loopback address by default', async () => {
       const spy = jest.spyOn(getport, 'getFreePort').mockResolvedValueOnce(27017);
       const mongoServer = new MongoMemoryServer();
 
       // @ts-expect-error "getNewPort" is protected
-      await expect(mongoServer.getNewPort()).resolves.toStrictEqual(27017);
-      expect(spy).toHaveBeenCalledWith(undefined, undefined, '127.0.0.1');
+      await expect(mongoServer.getNewPort(27017)).resolves.toStrictEqual(27017);
+      expect(spy).toHaveBeenCalledWith(27017, undefined, '127.0.0.1');
+    });
+
+    it('should let mongod choose the port if none is given', async () => {
+      const spy = jest.spyOn(getport, 'getFreePort');
+
+      for (const ip of [undefined, '127.0.0.1', '0.0.0.0', '::1']) {
+        const mongoServer = new MongoMemoryServer({ instance: { ip } });
+
+        // @ts-expect-error "getNewPort" is protected
+        await expect(mongoServer.getNewPort()).resolves.toStrictEqual(0);
+      }
+
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('should probe for a port if mongod cannot choose it', async () => {
+      const spy = jest.spyOn(getport, 'getFreePort').mockResolvedValue(27020);
+
+      for (const instance of [
+        { ip: '127.0.0.1,::1' },
+        { ip: 'localhost' },
+        { ip: '*' },
+        { args: ['--unixSocketPrefix', '/tmp'] },
+        { args: ['--unixSocketPrefix=/tmp'] },
+      ]) {
+        const mongoServer = new MongoMemoryServer({ instance });
+
+        // @ts-expect-error "getNewPort" is protected
+        await expect(mongoServer.getNewPort()).resolves.toStrictEqual(27020);
+      }
+
+      expect(spy).toHaveBeenCalledTimes(5);
     });
 
     it('should probe on the first configured instance ip', async () => {

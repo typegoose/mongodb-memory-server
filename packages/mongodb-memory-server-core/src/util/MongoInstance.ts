@@ -115,7 +115,8 @@ export interface MongoMemoryInstanceOptsBase {
   /**
    * Set which port to use
    * Adds "--port"
-   * @default from get-port
+   * With "0", mongod chooses a free port itself, and this value is updated once the instance is ready
+   * @default from "MongoMemoryServer.getNewPort"
    */
   port?: number;
   /**
@@ -250,6 +251,14 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
    */
   protected hasInstanceBeenReady: boolean = false;
   /**
+   * This boolean is "true" if the current start cycle was started with port "0"
+   */
+  protected startedWithPortZero: boolean = false;
+  /**
+   * STDOUT that does not end in a newline yet, only used while waiting for the port chosen by mongod
+   */
+  protected stdoutRest: string = '';
+  /**
    * This boolean is "true" if the instance is part of an replset
    */
   isReplSet: boolean = false;
@@ -327,6 +336,17 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     const result: string[] = [];
 
     result.push('--port', this.instanceOpts.port.toString());
+
+    // mongod names the socket after the given port, so all instances with port "0" would share "mongodb-0.sock"
+    // the option does not exist on windows, and mongod errors if it is given more than once
+    if (
+      this.instanceOpts.port === 0 &&
+      process.platform !== 'win32' &&
+      !this.instanceOpts.args?.includes('--nounixsocket')
+    ) {
+      result.push('--nounixsocket');
+    }
+
     result.push('--dbpath', this.instanceOpts.dbPath);
 
     // "!!" converts the value to an boolean (double-invert) so that no "falsy" values are added
@@ -375,6 +395,8 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.isInstanceReady = false;
     this.isReplSet = false;
     this.hasInstanceBeenReady = false;
+    this.startedWithPortZero = this.instanceOpts.port === 0;
+    this.stdoutRest = '';
 
     let timeout: NodeJS.Timeout;
 
@@ -530,6 +552,11 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       return;
     }
 
+    // "--nounixsocket" was added, so a socket with this port does not belong to this instance
+    if (this.startedWithPortZero) {
+      return;
+    }
+
     const args = this.instanceOpts.args ?? [];
 
     if (args.some((arg) => arg === '--nounixsocket')) {
@@ -671,7 +698,15 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.emit(MongoInstanceEvents.instanceSTDOUT, line);
 
     // dont use "else if", because input can be multiple lines and match multiple things
-    if (/waiting for connections/i.test(line)) {
+    if (this.instanceOpts.port === 0) {
+      const port = this.findChosenPort(message.toString());
+
+      if (!isNullOrUndefined(port)) {
+        this.instanceOpts.port = port;
+        this.debug('stdoutHandler: mongod has chosen the port');
+        this.emit(MongoInstanceEvents.instanceReady);
+      }
+    } else if (/waiting for connections/i.test(line)) {
       this.emit(MongoInstanceEvents.instanceReady);
     }
 
@@ -691,6 +726,28 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       this.debug('stdoutHandler: emitting "instancePrimary"');
       this.emit(MongoInstanceEvents.instancePrimary);
     }
+  }
+
+  /**
+   * Find the port mongod has chosen in the "Waiting for connections" log line
+   * @param chunk The raw STDOUT chunk, may start or end in the middle of a line
+   * @returns The port, or "undefined" if the full line has not been received yet
+   */
+  protected findChosenPort(chunk: string): number | undefined {
+    const lines = (this.stdoutRest + chunk).split('\n');
+    this.stdoutRest = lines.pop() ?? '';
+
+    for (const line of lines) {
+      const match = /"msg":"Waiting for connections","attr":\{"port":(\d+)/i.exec(line);
+
+      if (!isNullOrUndefined(match)) {
+        this.stdoutRest = '';
+
+        return parseInt(match[1], 10);
+      }
+    }
+
+    return undefined;
   }
 
   /**

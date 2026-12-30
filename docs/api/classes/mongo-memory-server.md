@@ -50,7 +50,8 @@ Will Error if instance is already running
 
 Typings: `protected async getNewPort(port?: number): Promise<number>`
 
-Finds an new non-locked port, uses `port` if available or as a starting point.
+Finds an new non-locked port, uses `port` if available or as a starting point.  
+Without a `port`, it returns `0` so that `mongod` chooses a free port itself. Probing for a free port is still used if `instance.ip` is not a single IP address or if `--unixSocketPrefix` is set.
 
 ### getStartOptions
 
