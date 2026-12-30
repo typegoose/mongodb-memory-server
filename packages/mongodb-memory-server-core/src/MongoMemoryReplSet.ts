@@ -346,6 +346,9 @@ export class MongoMemoryReplSet extends EventEmitter implements ManagerAdvanced 
     if (baseOpts.launchTimeout) {
       opts.launchTimeout = baseOpts.launchTimeout;
     }
+    if (baseOpts.stdout) {
+      opts.stdout = baseOpts.stdout;
+    }
 
     log('getInstanceOpts: instance opts:', opts);
 

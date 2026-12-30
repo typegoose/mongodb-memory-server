@@ -29,6 +29,36 @@ Typings: `static async create(opts: Partial<MongodOpts>): Promise<MongoInstance>
 
 Create an new Instance and start it (while being an Promise)
 
+#### Saving mongod output
+
+Use `instance.stdout` to copy raw stdout to a Node.js writable stream. Leave `--logpath` out
+of `args` so mongod still sends readiness and replica state messages to stdout.
+
+```ts
+import { createWriteStream } from 'node:fs';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+const stdout = createWriteStream('mongod.log', { flags: 'a', mode: 0o600 });
+stdout.on('error', (error) => console.error('Cannot write mongod log', error));
+try {
+  const server = await MongoMemoryServer.create({ instance: { stdout } });
+  try {
+    // Use the server here.
+  } finally {
+    await server.stop();
+  }
+} finally {
+  stdout.end();
+}
+```
+
+The caller handles stream errors and closes the stream. A writable can be reused across
+restarts. Use a separate stream for each `instanceOpts` entry to keep replica logs apart.
+
+The pipe respects backpressure. A slow or undrained destination can delay readiness checks
+and cause a startup timeout. An errored or closed destination is detached so checks can
+continue. Forwarding stops at process exit, so buffered output arriving later can be missed.
+
 ### prepareCommandArgs
 
 Typings: `prepareCommandArgs(): string[]`
