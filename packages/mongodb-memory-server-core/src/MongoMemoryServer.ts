@@ -400,8 +400,10 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
   protected canUsePortZero(): boolean {
     const { ip = '127.0.0.1', args = [] } = this.opts.instance ?? {};
 
-    // mongod refuses port "0" if it listens on more than one address, which a list, a hostname or "*" may resolve to
-    // a custom socket directory needs a known port, because mongod names the socket after the given port
+    // mongod refuses to use port "0" if it listens on multiple addresses.
+    // This includes a ip list, a hostname or "*".
+    // A custom socket directory needs a known port, because mongod names the socket after the given port,
+    // and mongod would name it "mongodb-0.sock", which is not compatible with multiple servers.
     return isIP(ip) !== 0 && !args.some((arg) => arg.startsWith('--unixSocketPrefix'));
   }
 

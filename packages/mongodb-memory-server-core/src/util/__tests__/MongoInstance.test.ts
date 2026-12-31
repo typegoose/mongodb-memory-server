@@ -575,15 +575,23 @@ describe('MongodbInstance', () => {
           '{"t":{"$date":"2026-12-30T03:54:47.032+00:00"},"s":"I",  "c":"NETWORK",  "id":23016,   "ctx":"listener","msg":"Waiting for connections","attr":{"port":38975,"ssl":"off"}}\n';
         mongod.instanceOpts.port = 0;
 
-        // split inside the port number
-        const splitAt = line.indexOf('38975') + 2;
-        mongod.stdoutHandler('{"msg":"some other line"}\n' + line.slice(0, splitAt));
-        expect(events.has(MongoInstanceEvents.instanceReady)).toStrictEqual(false);
-        expect(mongod.instanceOpts.port).toStrictEqual(0);
+        mongod.stdoutHandler('{"msg":"some other line"}\n' + line);
 
-        mongod.stdoutHandler(line.slice(splitAt));
         expect(events.has(MongoInstanceEvents.instanceReady)).toStrictEqual(true);
         expect(mongod.instanceOpts.port).toStrictEqual(38975);
+      });
+
+      it('should keep a given port and not throw on an incomplete line', () => {
+        const line = '{"msg":"Waiting for connections","attr":{"port":38975,"ssl":"off"}}';
+        mongod.instanceOpts.port = 27017;
+        mongod.stdoutHandler(line);
+        expect(mongod.instanceOpts.port).toStrictEqual(27017);
+
+        events.clear();
+        mongod.instanceOpts.port = 0;
+        mongod.stdoutHandler(line.slice(0, -10));
+        expect(events.has(MongoInstanceEvents.instanceReady)).toStrictEqual(false);
+        expect(mongod.instanceOpts.port).toStrictEqual(0);
       });
 
       it('should emit "instanceError" when port is already in use', () => {

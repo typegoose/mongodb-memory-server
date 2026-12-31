@@ -1416,6 +1416,7 @@ describe('MongoMemoryServer', () => {
       expect(mongoServer.state).toStrictEqual(MongoMemoryServerStates.new);
     });
   });
+
   describe('port chosen by mongod (#1073)', () => {
     it('should start without probing and use the actual port', async () => {
       const spy = jest.spyOn(getport, 'getFreePort');
@@ -1439,6 +1440,27 @@ describe('MongoMemoryServer', () => {
         }
       } finally {
         await Promise.all(servers.map((s) => s.stop()));
+      }
+    });
+
+    it('should not return port "0" from "getUri" while starting', async () => {
+      const server = new MongoMemoryServer();
+      const createSpy = jest.spyOn(MongoInstance, 'create');
+
+      const started = server.start();
+
+      try {
+        expect(server.state).toStrictEqual(MongoMemoryServerStates.starting);
+        // there is no "instanceInfo" before mongod is ready
+        expect(() => server.getUri()).toThrow();
+
+        await started;
+
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        expect(server.getUri()).not.toContain(':0/');
+      } finally {
+        await started;
+        await server.stop();
       }
     });
 

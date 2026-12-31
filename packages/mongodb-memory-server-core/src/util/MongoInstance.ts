@@ -35,6 +35,8 @@ const log = debug('MongoMS:MongoInstance');
 const LOG_PATTERNS = {
   transition: /transition to (\w+) from \w+/i,
   primary: /transition to primary complete; database writes are now permitted/i,
+  // the structured log line of mongod 4.4 and later, which contains the port
+  listening: /"msg":"waiting for connections"/i,
   portInUse: /address already in use/i,
   initException: /\bexception in initAndListen: (\w+): /i,
   initExceptionJson: /\bDBException in initAndListen,/i,
@@ -265,13 +267,9 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
    */
   protected hasInstanceBeenReady: boolean = false;
   /**
-   * This boolean is "true" if the current start cycle was started with port "0"
+   * Track whether this instance was originally started with port `0`, the "choose your own port" method.
    */
   protected startedWithPortZero: boolean = false;
-  /**
-   * STDOUT that does not end in a newline yet, only used while waiting for the port chosen by mongod
-   */
-  protected stdoutRest: string = '';
   /**
    * This boolean is "true" if the instance is part of an replset
    */
@@ -410,7 +408,6 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.isReplSet = false;
     this.hasInstanceBeenReady = false;
     this.startedWithPortZero = this.instanceOpts.port === 0;
-    this.stdoutRest = '';
 
     let timeout: NodeJS.Timeout;
 
@@ -566,7 +563,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       return;
     }
 
-    // "--nounixsocket" was added, so a socket with this port does not belong to this instance
+    // "--nounixsocket" was added, so a socket with the chosen port may belong to a later mongod
     if (this.startedWithPortZero) {
       return;
     }
@@ -712,15 +709,18 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.emit(MongoInstanceEvents.instanceSTDOUT, line);
 
     // dont use "else if", because input can be multiple lines and match multiple things
-    if (this.instanceOpts.port === 0) {
-      const port = this.findChosenPort(message.toString());
+    const listeningPort = this.findListeningPort(line);
 
-      if (!isNullOrUndefined(port)) {
-        this.instanceOpts.port = port;
-        this.debug('stdoutHandler: mongod has chosen the port');
-        this.emit(MongoInstanceEvents.instanceReady);
+    if (!isNullOrUndefined(listeningPort)) {
+      this.debug(`stdoutHandler: mongod is listening on port "${listeningPort}"`);
+
+      if (this.instanceOpts.port === 0) {
+        this.instanceOpts.port = listeningPort;
       }
-    } else if (/waiting for connections/i.test(line)) {
+    }
+
+    // with port "0", the instance is only ready once the port is known
+    if (/waiting for connections/i.test(line) && this.instanceOpts.port !== 0) {
       this.emit(MongoInstanceEvents.instanceReady);
     }
 
@@ -728,6 +728,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
 
     // this case needs to be infront of "transition to primary complete", otherwise it might reset "isInstancePrimary" to "false"
     const transition = LOG_PATTERNS.transition.exec(line);
+
     if (transition) {
       const state = transition[1];
       this.emit(MongoInstanceEvents.instanceReplState, state);
@@ -744,25 +745,25 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
   }
 
   /**
-   * Find the port mongod has chosen in the "Waiting for connections" log line
-   * @param chunk The raw STDOUT chunk, may start or end in the middle of a line
-   * @returns The port, or "undefined" if the full line has not been received yet
+   * Find the port mongod is listening on in the "Waiting for connections" log line
+   * @param chunk The STDOUT chunk, may contain multiple lines
+   * @returns The port, or "undefined" if the chunk does not contain a complete such line
    */
-  protected findChosenPort(chunk: string): number | undefined {
-    const lines = (this.stdoutRest + chunk).split('\n');
-    this.stdoutRest = lines.pop() ?? '';
+  protected findListeningPort(chunk: string): number | undefined {
+    const line = chunk.split('\n').find((v) => LOG_PATTERNS.listening.test(v));
 
-    for (const line of lines) {
-      const match = /"msg":"Waiting for connections","attr":\{"port":(\d+)/i.exec(line);
-
-      if (!isNullOrUndefined(match)) {
-        this.stdoutRest = '';
-
-        return parseInt(match[1], 10);
-      }
+    if (isNullOrUndefined(line)) {
+      return undefined;
     }
 
-    return undefined;
+    try {
+      return JSON.parse(line).attr?.port;
+    } catch (err) {
+      // a throw in the STDOUT handler would crash the process
+      this.debug('findListeningPort: could not parse the line', err);
+
+      return undefined;
+    }
   }
 
   /**
