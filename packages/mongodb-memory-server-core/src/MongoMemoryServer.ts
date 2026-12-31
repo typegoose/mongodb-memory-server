@@ -494,7 +494,7 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
         instance: {
           ...data,
           args: instOpts.args,
-          ...(instOpts.stdout ? { stdout: instOpts.stdout } : {}),
+          ...(instOpts.logToFile && { logToFile: true }),
           auth: enableAuth,
         },
         binary: this.opts.binary,

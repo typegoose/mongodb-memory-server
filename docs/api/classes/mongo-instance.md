@@ -31,33 +31,27 @@ Create an new Instance and start it (while being an Promise)
 
 #### Saving mongod output
 
-Use `instance.stdout` to copy raw stdout to a Node.js writable stream. Leave `--logpath` out
-of `args` so mongod still sends readiness and replica state messages to stdout.
+Set `instance.logToFile` to save raw mongod stdout without enabling debug logging.
+The default is `false`. Leave `--logpath` out of `args` so MongoDB Memory Server can still
+detect when the server is ready.
 
 ```ts
-import { createWriteStream } from 'node:fs';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
-const stdout = createWriteStream('mongod.log', { flags: 'a', mode: 0o600 });
-stdout.on('error', (error) => console.error('Cannot write mongod log', error));
+const server = await MongoMemoryServer.create({ instance: { logToFile: true } });
 try {
-  const server = await MongoMemoryServer.create({ instance: { stdout } });
-  try {
-    // Use the server here.
-  } finally {
-    await server.stop();
-  }
+  console.log(server.instanceInfo?.instance.logPath);
 } finally {
-  stdout.end();
+  await server.stop();
 }
 ```
 
-The caller handles stream errors and closes the stream. A writable can be reused across
-restarts. Use a separate stream for each `instanceOpts` entry to keep replica logs apart.
+Each start creates a new directory under the system temporary directory, with a file named
+`mongod-<port>.log`. Restarting on the same port keeps the previous log. For a replica set,
+set `logToFile: true` on each member you want to log in `instanceOpts`.
 
-The pipe respects backpressure. A slow or undrained destination can delay readiness checks
-and cause a startup timeout. An errored or closed destination is detached so checks can
-continue. Forwarding stops at process exit, so buffered output arriving later can be missed.
+Save the path before stopping the server. Database cleanup leaves these logs in place.
+Check them for sensitive information before sharing and remove them when you are done.
 
 ### prepareCommandArgs
 

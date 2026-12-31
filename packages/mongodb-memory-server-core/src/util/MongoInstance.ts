@@ -9,14 +9,14 @@ import {
   killProcess,
   ManagerBase,
   checkBinaryPermissions,
+  createTmpDir,
   isAlive,
 } from './utils';
 import { lt } from 'semver';
 import { EventEmitter } from 'events';
 import { MongoClient, MongoClientOptions, MongoNetworkError } from 'mongodb';
 import * as os from 'os';
-import { promises as fspromises } from 'fs';
-import type { Writable } from 'stream';
+import { createWriteStream, promises as fspromises } from 'fs';
 import {
   GenericMMSError,
   KeyFileMissingError,
@@ -143,10 +143,10 @@ export interface MongoMemoryInstanceOptsBase {
    */
   launchTimeout?: number;
   /**
-   * Copy raw mongod stdout until exit. Backpressure can delay readiness checks.
-   * The caller handles stream errors and closes the stream after stopping the server.
+   * Save mongod stdout in a separate temporary directory that survives database cleanup.
+   * @default false
    */
-  stdout?: Writable;
+  logToFile?: boolean;
 }
 
 export interface MongoMemoryInstanceOpts extends MongoMemoryInstanceOptsBase {
@@ -238,6 +238,9 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
    * The "mongod" Process reference
    */
   mongodProcess?: ChildProcess;
+  /** Log file for the current start, if logToFile is enabled. */
+  logPath?: string;
+  private logClosed?: Promise<void>;
   /**
    * The "mongo_killer" Process reference
    */
@@ -387,6 +390,10 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     const mongoBin = await MongoBinary.getPath(this.binaryOpts);
     await checkBinaryPermissions(mongoBin);
 
+    this.logPath = this.instanceOpts.logToFile
+      ? path.join(await createTmpDir('mongo-mem-logs-'), `mongod-${this.instanceOpts.port}.log`)
+      : undefined;
+
     const launch: Promise<void> = new Promise<void>((res, rej) => {
       this.once(MongoInstanceEvents.instanceReady, res);
       this.once(MongoInstanceEvents.instanceError, rej);
@@ -520,6 +527,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
         this.debug('stop: killerProcess: nothing to shutdown, skipping');
       }
 
+      await this.logClosed;
       this.debug('stop: Instance Finished Shutdown');
 
       return true;
@@ -581,33 +589,16 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     }
 
     const source = childProcess.stdout;
-    const destination = this.instanceOpts.stdout;
-
-    if (source && destination?.writable) {
-      const detach = (): void => {
-        source.unpipe(destination);
-      };
-      const onUnpipe = (stream: NodeJS.ReadableStream): void => {
-        if (stream !== source) {
-          return;
-        }
-
-        destination.off('unpipe', onUnpipe);
-        source.off('close', detach);
-        childProcess.off('exit', detach);
-        childProcess.off('close', detach);
-
-        // Removing the last pipe can pause the data listener that detects readiness.
-        if (!source.destroyed && !source.readableEnded) {
-          source.resume();
-        }
-      };
-
-      destination.on('unpipe', onUnpipe);
-      source.once('close', detach);
-      childProcess.once('exit', detach);
-      childProcess.once('close', detach);
-      source.pipe(destination, { end: false });
+    if (source && this.logPath) {
+      const output = createWriteStream(this.logPath, { flags: 'wx', mode: 0o600 });
+      this.logClosed = new Promise<void>((resolve) => output.once('close', resolve));
+      output.on('error', (error) => {
+        console.warn('Failed to save mongod stdout:', error);
+        // Unpiping the last writer can pause the readiness listener.
+        source.resume();
+      });
+      source.once('close', () => output.end());
+      source.pipe(output, { end: false });
     }
 
     childProcess.unref();

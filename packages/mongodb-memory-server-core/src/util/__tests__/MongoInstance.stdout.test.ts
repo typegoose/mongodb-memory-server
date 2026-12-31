@@ -1,15 +1,24 @@
-import { ChildProcess, spawn } from 'child_process';
-import { EventEmitter, once } from 'events';
-import { PassThrough, Writable } from 'stream';
-import { setImmediate } from 'timers/promises';
-import MongoInstance from '../MongoInstance';
+import { ChildProcess, fork, spawn } from 'child_process';
+import { EventEmitter } from 'events';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { PassThrough } from 'stream';
+import MongoInstance, { MongoInstanceEvents } from '../MongoInstance';
 
 jest.mock('child_process', () => ({
   ...jest.requireActual<typeof import('child_process')>('child_process'),
   spawn: jest.fn(),
+  fork: jest.fn(),
 }));
 
-function launch(stdout?: Writable) {
+jest.mock('../MongoBinary', () => ({ MongoBinary: { getPath: () => process.execPath } }));
+jest.mock('../utils', () => ({
+  ...jest.requireActual<typeof import('../utils')>('../utils'),
+  isAlive: () => false,
+  killProcess: jest.fn(),
+}));
+
+async function launch(instance: MongoInstance, message: string) {
   const child = Object.assign(new EventEmitter(), {
     pid: 1234,
     stdout: new PassThrough(),
@@ -17,100 +26,46 @@ function launch(stdout?: Writable) {
     unref: jest.fn(),
   });
   jest.mocked(spawn).mockReturnValueOnce(child as unknown as ChildProcess);
-  const instance = new MongoInstance({ instance: { port: 27017, dbPath: 'unused', stdout } });
-  instance._launchMongod('unused');
+  jest.mocked(fork).mockReturnValueOnce(child as unknown as ChildProcess);
+  instance.once(MongoInstanceEvents.instanceLaunched, () => {
+    child.stdout.write('Waiting for connections\n');
+  });
 
-  return { child, instance };
+  await instance.start();
+  expect(instance.isInstanceReady).toBe(true);
+  child.stdout.end(message);
+  await instance.stop();
 }
 
-describe('mongod stdout forwarding', () => {
-  it('keeps the normal data listener when no destination is configured', () => {
-    const { child, instance } = launch();
-    child.stdout.write('Waiting for connections');
-    expect(instance.isInstanceReady).toBe(true);
-    expect(child.stdout.listenerCount('data')).toBe(1);
+describe('mongod stdout logs', () => {
+  const opts = { port: 27017, dbPath: 'unused', args: ['--nounixsocket'] };
+
+  it('does not create a log by default', async () => {
+    const instance = new MongoInstance({ instance: opts });
+    await launch(instance, 'no log');
+    expect(instance.logPath).toBeUndefined();
   });
 
-  it('preserves raw stdout and lets another launch reuse the writable', async () => {
-    const output = new PassThrough();
-    let log = '';
-    output.on('data', (data) => {
-      log += data.toString();
-    });
+  it('retains a separate log on each start, including a restart on the same port', async () => {
+    const instance = new MongoInstance({ instance: { ...opts, logToFile: true } });
+    const paths: string[] = [];
 
-    for (let i = 0; i < 2; i++) {
-      const { child, instance } = launch(output);
-      const end = once(child.stdout, 'end');
-      child.stderr.write('diagnostic\n');
-      child.stdout.end(' Waiting for connections\r\n');
-      await end;
-      expect(instance.isInstanceReady).toBe(true);
-      expect(output.writableEnded).toBe(false);
+    try {
+      for (const message of ['first', 'second']) {
+        await launch(instance, message);
+        const file = instance.logPath!;
+        expect(path.basename(file)).toBe('mongod-27017.log');
+        paths.push(file);
+      }
+
+      expect(paths[0]).not.toBe(paths[1]);
+      expect(await fs.readFile(paths[0], 'utf8')).toBe('Waiting for connections\nfirst');
+      expect(await fs.readFile(paths[1], 'utf8')).toBe('Waiting for connections\nsecond');
+    } finally {
+      for (const file of paths) {
+        await fs.unlink(file);
+        await fs.rmdir(path.dirname(file));
+      }
     }
-
-    expect(log).toBe(' Waiting for connections\r\n'.repeat(2));
-    output.end();
-  });
-
-  it('resumes readiness checks when the caller handles a write error', async () => {
-    const output = new Writable({
-      write(_chunk, _encoding, callback) {
-        callback(new Error('write failed'));
-      },
-    });
-    const error = once(output, 'error');
-    const { child, instance } = launch(output);
-    child.stdout.write('initial');
-    await error;
-    child.stdout.write('Waiting for connections');
-    await setImmediate();
-    expect(instance.isInstanceReady).toBe(true);
-  });
-
-  it('ignores a destination that is already closed', async () => {
-    const output = new PassThrough();
-    output.destroy();
-    await setImmediate();
-    const { child, instance } = launch(output);
-    child.stdout.write('initial');
-    child.stdout.write('Waiting for connections');
-    await setImmediate();
-    expect(instance.isInstanceReady).toBe(true);
-    expect(output.listenerCount('unpipe')).toBe(0);
-  });
-
-  it('respects backpressure and resumes when the caller drains the stream', async () => {
-    const output = new PassThrough({ highWaterMark: 1 });
-    const { child, instance } = launch(output);
-    child.stdout.write('initial');
-    child.stdout.write('Waiting for connections');
-    expect(child.stdout.isPaused()).toBe(true);
-    output.resume();
-    await setImmediate();
-    expect(instance.isInstanceReady).toBe(true);
-    child.emit('exit', 0);
-    output.end();
-  });
-
-  it('detaches only the affected source on a premature close or exit', async () => {
-    const output = new PassThrough();
-    const onUnpipe = jest.fn();
-    output.on('unpipe', onUnpipe);
-    const first = launch(output);
-    const second = launch(output);
-    first.child.stdout.destroy();
-    await setImmediate();
-    first.child.emit('close', 0, null);
-    first.child.emit('close', 0, null);
-    expect(onUnpipe).toHaveBeenCalledTimes(1);
-
-    second.child.stdout.write('still connected');
-    expect(output.read().toString()).toBe('still connected');
-    second.child.emit('exit', 0);
-    second.child.emit('close', 0, null);
-    expect(onUnpipe).toHaveBeenCalledTimes(2);
-    expect(output.listeners('unpipe')).toEqual([onUnpipe]);
-    expect(output.writableEnded).toBe(false);
-    output.end();
   });
 });
