@@ -533,8 +533,14 @@ This likely means there has been a bug or your filesystem is bad, please report 
       const stat = await statPath(tempDownloadLocation);
 
       if (stat && stat.size != 0) {
-        useHttpsOptions.headers = useHttpsOptions.headers ?? {};
-        (useHttpsOptions.headers as OutgoingHttpHeaders)['Range'] = `bytes=${stat.size}-`;
+        // dont modify the given options, otherwise the next attempt would also send this "Range"
+        useHttpsOptions = {
+          ...useHttpsOptions,
+          headers: {
+            ...(useHttpsOptions.headers as OutgoingHttpHeaders | undefined),
+            Range: `bytes=${stat.size}-`,
+          },
+        };
         offset = stat.size;
         log(`httpDownload: resuming download at ${offset}`);
       }
@@ -629,7 +635,8 @@ This likely means there has been a bug or your filesystem is bad, please report 
 
         // "w" opens for write, creates the file if it does not exist, or truncates if it does
         // "a" opens for append, creates the file if it does not exist
-        const flags = offset === 0 ? 'w' : 'a';
+        // a server may ignore "Range" and send the full file with "200", then the partial file has to be overwritten
+        const flags = offset !== 0 && response.statusCode === 206 ? 'a' : 'w';
 
         // not using option "start" as we already open in "append" mode
         const fileStream = createWriteStream(tempDownloadLocation, { /* start: offset, */ flags });
