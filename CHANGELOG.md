@@ -1,3 +1,9 @@
+## [12.1.1-beta.2](https://github.com/typegoose/mongodb-memory-server/compare/v12.1.1-beta.1...v12.1.1-beta.2) (2026-12-31)
+
+### Refactor
+
+* **MongoInstance:** reuse log patterns across handler calls ([#1075](https://github.com/typegoose/mongodb-memory-server/issues/1075)) ([81517ca](https://github.com/typegoose/mongodb-memory-server/commit/81517cab48c042b3fa036eb072aed3141487e07a))
+
 ## [12.1.1-beta.1](https://github.com/typegoose/mongodb-memory-server/compare/v12.1.0...v12.1.1-beta.1) (2026-12-27)
 
 ### Fixes
