@@ -29,6 +29,30 @@ Typings: `static async create(opts: Partial<MongodOpts>): Promise<MongoInstance>
 
 Create an new Instance and start it (while being an Promise)
 
+#### Saving mongod output
+
+Set `instance.logToFile` to save raw mongod stdout without enabling debug logging.
+The default is `false`. Leave `--logpath` out of `args` so MongoDB Memory Server can still
+detect when the server is ready.
+
+```ts
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+const server = await MongoMemoryServer.create({ instance: { logToFile: true } });
+try {
+  console.log(server.instanceInfo?.instance.logPath);
+} finally {
+  await server.stop();
+}
+```
+
+Each start creates a new directory under the system temporary directory, with a file named
+`mongod-<port>.log`. Restarting on the same port keeps the previous log. For a replica set,
+set `logToFile: true` on each member you want to log in `instanceOpts`.
+
+Save the path before stopping the server. Database cleanup leaves these logs in place.
+Check them for sensitive information before sharing and remove them when you are done.
+
 ### prepareCommandArgs
 
 Typings: `prepareCommandArgs(): string[]`
