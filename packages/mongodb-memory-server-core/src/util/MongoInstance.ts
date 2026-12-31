@@ -32,6 +32,20 @@ if (lt(process.version, '20.19.0')) {
 
 const log = debug('MongoMS:MongoInstance');
 
+const LOG_PATTERNS = {
+  transition: /transition to (\w+) from \w+/i,
+  primary: /transition to primary complete; database writes are now permitted/i,
+  portInUse: /address already in use/i,
+  initException: /\bexception in initAndListen: (\w+): /i,
+  initExceptionJson: /\bDBException in initAndListen,/i,
+  curl3: /CURL_OPENSSL_3['\s]+not found/i,
+  curl4: /CURL_OPENSSL_4['\s]+not found/i,
+  // Use a word boundary and atomic-group replacement to match a missing shared library.
+  missingLibrary: /\b(?=(lib[^:]+))\1: cannot open shared object/i,
+  abort: /\*\*\*aborting after/i,
+  abortDetail: /\*\*\*aborting after ([^\n]+)/i,
+};
+
 export type StorageEngine = 'ephemeralForTest' | 'wiredTiger';
 
 /**
@@ -713,15 +727,16 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.checkErrorInLine(line);
 
     // this case needs to be infront of "transition to primary complete", otherwise it might reset "isInstancePrimary" to "false"
-    if (/transition to \w+ from \w+/i.test(line)) {
-      const state = /transition to (\w+) from \w+/i.exec(line)?.[1] ?? 'UNKNOWN';
+    const transition = LOG_PATTERNS.transition.exec(line);
+    if (transition) {
+      const state = transition[1];
       this.emit(MongoInstanceEvents.instanceReplState, state);
 
       if (state !== 'PRIMARY') {
         this.isInstancePrimary = false;
       }
     }
-    if (/transition to primary complete; database writes are now permitted/i.test(line)) {
+    if (LOG_PATTERNS.primary.test(line)) {
       this.isInstancePrimary = true;
       this.debug('stdoutHandler: emitting "instancePrimary"');
       this.emit(MongoInstanceEvents.instancePrimary);
@@ -755,7 +770,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
    * @param line The Line to check
    */
   protected checkErrorInLine(line: string) {
-    if (/address already in use/i.test(line)) {
+    if (LOG_PATTERNS.portInUse.test(line)) {
       this.emit(
         MongoInstanceEvents.instanceError,
         new StdoutInstanceError(`Port "${this.instanceOpts.port}" already in use`)
@@ -763,7 +778,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     }
 
     {
-      const execptionMatch = /\bexception in initAndListen: (\w+): /i.exec(line);
+      const execptionMatch = LOG_PATTERNS.initException.exec(line);
 
       if (!isNullOrUndefined(execptionMatch)) {
         // in pre-4.0 mongodb this exception may have been "permission denied" and "Data directory /path not found"
@@ -778,7 +793,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       }
 
       // special handling for when mongodb outputs this error as json
-      const execptionMatchJson = /\bDBException in initAndListen,/i.test(line);
+      const execptionMatchJson = LOG_PATTERNS.initExceptionJson.test(line);
 
       if (execptionMatchJson) {
         const loadedJSON = JSON.parse(line) ?? {};
@@ -793,7 +808,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       }
     }
 
-    if (/CURL_OPENSSL_3['\s]+not found/i.test(line)) {
+    if (LOG_PATTERNS.curl3.test(line)) {
       this.emit(
         MongoInstanceEvents.instanceError,
         new StdoutInstanceError(
@@ -802,7 +817,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
         )
       );
     }
-    if (/CURL_OPENSSL_4['\s]+not found/i.test(line)) {
+    if (LOG_PATTERNS.curl4.test(line)) {
       this.emit(
         MongoInstanceEvents.instanceError,
         new StdoutInstanceError(
@@ -813,11 +828,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     }
 
     {
-      /*
-      The following regex matches something like "libsomething.so.1: cannot open shared object"
-      and is optimized to only start matching at a word boundary ("\b") and using atomic-group replacement "(?=inner)\1"
-      */
-      const liberrormatch = line.match(/\b(?=(lib[^:]+))\1: cannot open shared object/i);
+      const liberrormatch = line.match(LOG_PATTERNS.missingLibrary);
 
       if (!isNullOrUndefined(liberrormatch)) {
         const lib = liberrormatch[1].toLocaleLowerCase() ?? 'unknown';
@@ -830,10 +841,9 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       }
     }
 
-    if (/\*\*\*aborting after/i.test(line)) {
-      const match = line.match(/\*\*\*aborting after ([^\n]+)/i);
-
-      const extra = match?.[1] ? ` (${match[1]})` : '';
+    if (LOG_PATTERNS.abort.test(line)) {
+      const detail = LOG_PATTERNS.abortDetail.exec(line)?.[1];
+      const extra = detail ? ` (${detail})` : '';
 
       this.emit(
         MongoInstanceEvents.instanceError,
