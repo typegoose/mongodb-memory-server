@@ -1,4 +1,5 @@
 import { SpawnOptions } from 'child_process';
+import { isIP } from 'node:net';
 import { getFreePort, probeHost } from './util/getport';
 import {
   assertion,
@@ -394,10 +395,29 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
   }
 
   /**
+   * Check if mongod can choose the port itself (`--port 0`)
+   */
+  protected canUsePortZero(): boolean {
+    const { ip = '127.0.0.1', args = [] } = this.opts.instance ?? {};
+
+    // mongod refuses to use port "0" if it listens on multiple addresses.
+    // This includes a ip list, a hostname or "*".
+    // A custom socket directory needs a known port, because mongod names the socket after the given port,
+    // and mongod would name it "mongodb-0.sock", which is not compatible with multiple servers.
+    return isIP(ip) !== 0 && !args.some((arg) => arg.startsWith('--unixSocketPrefix'));
+  }
+
+  /**
    * Find a new unlocked port
    * @param port A User defined default port
+   * @returns A free port, or "0" if mongod should choose the port itself
    */
   protected async getNewPort(port?: number): Promise<number> {
+    // a port found by probing can be taken by another process before mongod binds to it
+    if (!port && this.canUsePortZero()) {
+      return 0;
+    }
+
     const newPort = await getFreePort(port, undefined, probeHost(this.opts.instance?.ip));
 
     // only log this message if a custom port was provided
@@ -538,6 +558,11 @@ export class MongoMemoryServer extends EventEmitter implements ManagerAdvanced {
       }
 
       throw err;
+    }
+
+    // with port "0", the actual port is only known after the instance has started
+    if (data.port === 0) {
+      data.port = instance.instanceOpts.port ?? data.port;
     }
 
     this._instanceInfo = {

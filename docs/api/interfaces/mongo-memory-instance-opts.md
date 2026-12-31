@@ -60,7 +60,8 @@ Set extra Arguments to add to the started instance, will likely overwrite argume
 Typings: `port?: number`
 
 When set, adds the `--port` argument with the input.  
-This options will get automatically set with a free port that is found.
+This options will get automatically set with a free port that is found.  
+With `0`, `mongod` chooses a free port itself and `--nounixsocket` is added (except on Windows). The value is updated to the chosen port once the instance is ready.
 
 ### dbPath
 

@@ -90,6 +90,17 @@ describe('MongodbInstance', () => {
       expect(inst.prepareCommandArgs()).toEqual(['--port', '27555', '--dbpath', tmpDir, '--auth']);
     });
 
+    it('should add "--nounixsocket" only once if the port is "0"', () => {
+      const count = (args?: string[]) =>
+        new MongodbInstance({ instance: { port: 0, dbPath: tmpDir, args } })
+          .prepareCommandArgs()
+          .filter((arg) => arg === '--nounixsocket').length;
+
+      // the option does not exist on windows
+      expect(count()).toStrictEqual(process.platform === 'win32' ? 0 : 1);
+      expect(count(['--nounixsocket'])).toStrictEqual(1);
+    });
+
     it('should be able to pass arbitrary args', () => {
       const args = ['--notablescan', '--nounixsocket'];
       const inst = new MongodbInstance({
@@ -556,6 +567,31 @@ describe('MongodbInstance', () => {
         expect(events.size).toEqual(2);
         expect(events.get(MongoInstanceEvents.instanceSTDOUT)).toEqual([line]);
         expect(events.get(MongoInstanceEvents.instanceReady)).toEqual([undefined]);
+      });
+
+      it('should read the port chosen by mongod before emitting "instanceReady"', () => {
+        // actual line copied from mongod 8.0.14
+        const line =
+          '{"t":{"$date":"2026-12-30T03:54:47.032+00:00"},"s":"I",  "c":"NETWORK",  "id":23016,   "ctx":"listener","msg":"Waiting for connections","attr":{"port":38975,"ssl":"off"}}\n';
+        mongod.instanceOpts.port = 0;
+
+        mongod.stdoutHandler('{"msg":"some other line"}\n' + line);
+
+        expect(events.has(MongoInstanceEvents.instanceReady)).toStrictEqual(true);
+        expect(mongod.instanceOpts.port).toStrictEqual(38975);
+      });
+
+      it('should keep a given port and not throw on an incomplete line', () => {
+        const line = '{"msg":"Waiting for connections","attr":{"port":38975,"ssl":"off"}}';
+        mongod.instanceOpts.port = 27017;
+        mongod.stdoutHandler(line);
+        expect(mongod.instanceOpts.port).toStrictEqual(27017);
+
+        events.clear();
+        mongod.instanceOpts.port = 0;
+        mongod.stdoutHandler(line.slice(0, -10));
+        expect(events.has(MongoInstanceEvents.instanceReady)).toStrictEqual(false);
+        expect(mongod.instanceOpts.port).toStrictEqual(0);
       });
 
       it('should emit "instanceError" when port is already in use', () => {

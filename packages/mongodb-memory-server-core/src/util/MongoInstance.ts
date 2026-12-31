@@ -35,6 +35,8 @@ const log = debug('MongoMS:MongoInstance');
 const LOG_PATTERNS = {
   transition: /transition to (\w+) from \w+/i,
   primary: /transition to primary complete; database writes are now permitted/i,
+  // the structured log line of mongod 4.4 and later, which contains the port
+  listening: /"msg":"waiting for connections"/i,
   portInUse: /address already in use/i,
   initException: /\bexception in initAndListen: (\w+): /i,
   initExceptionJson: /\bDBException in initAndListen,/i,
@@ -129,7 +131,8 @@ export interface MongoMemoryInstanceOptsBase {
   /**
    * Set which port to use
    * Adds "--port"
-   * @default from get-port
+   * With "0", mongod chooses a free port itself, and this value is updated once the instance is ready
+   * @default from "MongoMemoryServer.getNewPort"
    */
   port?: number;
   /**
@@ -264,6 +267,10 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
    */
   protected hasInstanceBeenReady: boolean = false;
   /**
+   * Track whether this instance was originally started with port `0`, the "choose your own port" method.
+   */
+  protected startedWithPortZero: boolean = false;
+  /**
    * This boolean is "true" if the instance is part of an replset
    */
   isReplSet: boolean = false;
@@ -341,6 +348,17 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     const result: string[] = [];
 
     result.push('--port', this.instanceOpts.port.toString());
+
+    // mongod names the socket after the given port, so all instances with port "0" would share "mongodb-0.sock"
+    // the option does not exist on windows, and mongod errors if it is given more than once
+    if (
+      this.instanceOpts.port === 0 &&
+      process.platform !== 'win32' &&
+      !this.instanceOpts.args?.includes('--nounixsocket')
+    ) {
+      result.push('--nounixsocket');
+    }
+
     result.push('--dbpath', this.instanceOpts.dbPath);
 
     // "!!" converts the value to an boolean (double-invert) so that no "falsy" values are added
@@ -389,6 +407,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.isInstanceReady = false;
     this.isReplSet = false;
     this.hasInstanceBeenReady = false;
+    this.startedWithPortZero = this.instanceOpts.port === 0;
 
     let timeout: NodeJS.Timeout;
 
@@ -544,6 +563,11 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       return;
     }
 
+    // "--nounixsocket" was added, so a socket with the chosen port may belong to a later mongod
+    if (this.startedWithPortZero) {
+      return;
+    }
+
     const args = this.instanceOpts.args ?? [];
 
     if (args.some((arg) => arg === '--nounixsocket')) {
@@ -685,7 +709,18 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
     this.emit(MongoInstanceEvents.instanceSTDOUT, line);
 
     // dont use "else if", because input can be multiple lines and match multiple things
-    if (/waiting for connections/i.test(line)) {
+    const listeningPort = this.findListeningPort(line);
+
+    if (!isNullOrUndefined(listeningPort)) {
+      this.debug(`stdoutHandler: mongod is listening on port "${listeningPort}"`);
+
+      if (this.instanceOpts.port === 0) {
+        this.instanceOpts.port = listeningPort;
+      }
+    }
+
+    // with port "0", the instance is only ready once the port is known
+    if (/waiting for connections/i.test(line) && this.instanceOpts.port !== 0) {
       this.emit(MongoInstanceEvents.instanceReady);
     }
 
@@ -693,6 +728,7 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
 
     // this case needs to be infront of "transition to primary complete", otherwise it might reset "isInstancePrimary" to "false"
     const transition = LOG_PATTERNS.transition.exec(line);
+
     if (transition) {
       const state = transition[1];
       this.emit(MongoInstanceEvents.instanceReplState, state);
@@ -705,6 +741,28 @@ export class MongoInstance extends EventEmitter implements ManagerBase {
       this.isInstancePrimary = true;
       this.debug('stdoutHandler: emitting "instancePrimary"');
       this.emit(MongoInstanceEvents.instancePrimary);
+    }
+  }
+
+  /**
+   * Find the port mongod is listening on in the "Waiting for connections" log line
+   * @param chunk The STDOUT chunk, may contain multiple lines
+   * @returns The port, or "undefined" if the chunk does not contain a complete such line
+   */
+  protected findListeningPort(chunk: string): number | undefined {
+    const line = chunk.split('\n').find((v) => LOG_PATTERNS.listening.test(v));
+
+    if (isNullOrUndefined(line)) {
+      return undefined;
+    }
+
+    try {
+      return JSON.parse(line).attr?.port;
+    } catch (err) {
+      // a throw in the STDOUT handler would crash the process
+      this.debug('findListeningPort: could not parse the line', err);
+
+      return undefined;
     }
   }
 
