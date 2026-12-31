@@ -542,6 +542,17 @@ describe('MongoMemoryReplSet', () => {
     }
   });
 
+  it('only enables log files for the requested replica members', () => {
+    const replSet = new MongoMemoryReplSet({ instanceOpts: [{ logToFile: true }, {}] });
+    const options = replSet.instanceOpts.map((opts) =>
+      // @ts-expect-error because "getInstanceOpts" is protected
+      replSet.getInstanceOpts(opts)
+    );
+
+    expect(options[0].logToFile).toBe(true);
+    expect(options[1].logToFile).toBeUndefined();
+  });
+
   it('"getInstanceOpts" should return "storageEngine" if in baseOpts', () => {
     const replSet = new MongoMemoryReplSet();
 
