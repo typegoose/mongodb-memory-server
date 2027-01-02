@@ -302,12 +302,12 @@ Inspired by alternative runners for [mongodb-prebuilt](https://github.com/winfin
 
 ### Maintainers
 
-- [@nodkz](https://github.com/nodkz) Pavel Chertorogov
 - [@hasezoey](https://github.com/hasezoey)
 
 ### Past Maintainers
 
 - [@AJRdev](https://github.com/AJRdev) Andre Ranarivelo
+- [@nodkz](https://github.com/nodkz) Pavel Chertorogov
 
 ## Funding
 
